@@ -60,7 +60,6 @@ has no way to know in advance.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from dataclasses import dataclass
@@ -172,14 +171,7 @@ class Pdk:
         return "unknown"
 
     def provenance(self) -> dict:
-        # Hashes identify the compiled model bytes a result was taken with;
-        # the version marker alone says nothing about them.
-        osdi = {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in self.osdi_files if path.is_file()
-        }
         return {
-            **({"osdi_sha256": osdi} if osdi else {}),
             "name": self.name,
             "path": str(self.path),
             "variant": self.variant,
