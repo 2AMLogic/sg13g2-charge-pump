@@ -1,0 +1,35 @@
+* Demonstrates plate_parasitics.spice on a schematic cap_cmim (50x50 um).
+* @PDK@ and @SOURCE@ are filled in by run.py.
+.lib "@PDK@/libs.tech/ngspice/models/cornerCAP.lib" cap_typ
+.include "@SOURCE@"
+
+* For each instance one plate is driven, the other is at AC ground, and the
+* current returned by the substrate source "sub" is that plate's shunt.
+* Without the parasitic subcircuit (cap_cmim alone must show none):
+xbare_c p0 m0 cap_cmim w=50u l=50u
+vp0 p0 0 dc 0 ac 0
+vm0 m0 0 dc 0 ac 1
+* With it, bottom plate driven:
+xb_c pb mb cap_cmim w=50u l=50u
+xb_par pb mb subb mim_plate_par
+vpb pb 0 dc 0 ac 0
+vmb mb 0 dc 0 ac 1
+vsubb subb 0 dc 0 ac 0
+* With it, top plate driven:
+xt_c pt mt cap_cmim w=50u l=50u
+xt_par pt mt subt mim_plate_par
+vpt pt 0 dc 0 ac 1
+vmt mt 0 dc 0 ac 0
+vsubt subt 0 dc 0 ac 0
+
+.control
+ac lin 1 1meg 1meg
+let w = 2 * pi * frequency
+* bare: whatever a plate draws beyond the device current returns through no other path
+let bare_extra = (abs(imag(i(vm0))) - abs(imag(i(vp0)))) / w
+let bare_dev = abs(imag(i(vp0))) / w
+let cbot = abs(imag(i(vsubb))) / w
+let ctop = abs(imag(i(vsubt))) / w
+print bare_dev bare_extra cbot ctop
+.endc
+.end
