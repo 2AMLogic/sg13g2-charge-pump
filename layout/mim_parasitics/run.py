@@ -92,6 +92,18 @@ def check_native_run(returncode: int, output: str, rules: list, violations: dict
         raise RuntimeError(f"native DRC exit 1 with no violations:\n{output[-3000:]}")
 
 
+def executable_version(output: str) -> str:
+    """Version of the `klayout` binary the PDK runner found on PATH, as it logged it.
+
+    This is the engine that executes the rules. KLAYOUT_PY only runs the driver.
+    """
+    found = set(re.findall(r"KLayout version detected: (\S+)", output))
+    if len(found) != 1:
+        raise RuntimeError(f"native DRC logged no single KLayout version: {sorted(found)}\n"
+                           f"{output[-3000:]}")
+    return found.pop()
+
+
 def native_drc(pdk_dir: Path, gds: Path, top: str, work: Path, out: Path, table=None) -> dict:
     deck = pdk_dir / "libs.tech/klayout/tech/drc/run_drc.py"
     cmd = ["uv", "run", "--no-project", "--with", KLAYOUT_PY, "python", "-I", str(deck),
@@ -116,7 +128,7 @@ def native_drc(pdk_dir: Path, gds: Path, top: str, work: Path, out: Path, table=
     for i, db in enumerate(dbs):
         name = out.name if i == 0 else f"{i}-{out.name}"
         (out.parent / name).write_text(db.read_text().replace(str(work), ".").replace(home, "~"))
-    return {"rules_in_database": len(rules), "mim_rules": sorted(r for r in rules if r.startswith("MIM")),
+    return {"klayout_executable": executable_version(output), "rules_in_database": len(rules), "mim_rules": sorted(r for r in rules if r.startswith("MIM")),
             "violations": violations}
 
 
@@ -169,7 +181,7 @@ def main() -> int:
     data = {"record": rid, "runner_commit": sha, "runner_inputs_dirty": dirty,
             "klt": klt_version, "klt_command": args.klt, "pdk": f"IHP-Open-PDK {pdk_version}",
             "ngspice": run(["ngspice", "--version"]).split("\n")[1].strip("* "),
-            "native_drc_klayout": KLAYOUT_PY, "commands": [], "cases": {}}
+            "native_drc_klayout_python": KLAYOUT_PY, "commands": [], "cases": {}}
 
     def call(*a, ok=(0,)):
         data["commands"].append("klt " + shlex.join(a))
@@ -186,6 +198,7 @@ def main() -> int:
         if not neg["violations"].get("MIM.c"):
             raise RuntimeError(f"negative control did not fire MIM.c: {neg}")
         data["negative_control"] = neg
+        data["native_drc_klayout_executable"] = neg["klayout_executable"]
 
         for case in CASES:
             call("drc", f"{case}.gds", "--deck", "sg13g2", "--portable-paths",
@@ -193,6 +206,9 @@ def main() -> int:
             curated = json.loads((rec / f"{case}.drc.json").read_text())
             native = native_drc(pdk_dir, rec / f"{case}.gds", f"mim_{case}", tmp / case,
                                 rec / f"{case}.native.lyrdb")
+            if native["klayout_executable"] != neg["klayout_executable"]:
+                raise RuntimeError(f"{case}: KLayout binary changed during the run: "
+                                   f"{neg['klayout_executable']} -> {native['klayout_executable']}")
             if curated["status"] != "clean" or native["violations"]:
                 raise RuntimeError(f"{case}: DRC not clean: {curated['status']} {native['violations']}")
             report = call("extract", f"{case}.gds", "--deck", "sg13g2", "--parasitics",

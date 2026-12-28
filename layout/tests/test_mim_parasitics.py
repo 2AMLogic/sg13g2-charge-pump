@@ -4,8 +4,10 @@ import json
 import math
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 STUDY = Path(__file__).resolve().parents[1] / "mim_parasitics"
 sys.path.insert(0, str(STUDY))
@@ -102,6 +104,34 @@ class NativeDrcCoverageTest(unittest.TestCase):
         }.items():
             with self.subTest(label), self.assertRaises(RuntimeError):
                 run.check_native_run(*args, self.EXPECTED)
+
+
+class NativeDrcVersionTest(unittest.TestCase):
+    def native_drc(self, output):
+        """Run native_drc with the PDK runner replaced by one that logs `output`."""
+        rules = json.loads(run.NATIVE_RULES.read_text())["mim"]
+        cats = "".join(f"<category><name>{r}</name></category>" for r in rules)
+
+        def fake(cmd, cwd=None, ok=(0,)):
+            work = Path(next(a for a in cmd if a.startswith("--run_dir=")).split("=", 1)[1])
+            work.mkdir()
+            (work / "a.lyrdb").write_text(
+                f"<report-database><categories>{cats}</categories><items/></report-database>")
+            return 0, output
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(run, "run_status", fake):
+            tmp = Path(tmp)
+            return run.native_drc(tmp, tmp / "a.gds", "a", tmp / "work", tmp / "out.lyrdb", table="mim")
+
+    def test_executable_version_is_recorded_not_the_python_package(self):
+        got = self.native_drc("x | INFO    | KLayout version detected: 0.30.13\n")
+        self.assertEqual(got["klayout_executable"], "0.30.13")
+        self.assertNotIn(got["klayout_executable"], run.KLAYOUT_PY)
+
+    def test_unknown_or_ambiguous_version_is_rejected(self):
+        for output in ("", "KLayout version detected: 0.30.12\nKLayout version detected: 0.30.13\n"):
+            with self.subTest(output), self.assertRaises(RuntimeError):
+                self.native_drc(output)
 
 
 class RfSignTest(unittest.TestCase):
