@@ -161,7 +161,8 @@ substrate or isolation junctions, capacitors, resistors or diodes.
 | after | same | after the `.lib` lines | `Vgs`, `Vgd`, `Vgb` over 3 |
 | under | HV NMOS 2.9, 0, 0, 0 | after | none |
 | body | HV NMOS 0, 1.7, 1.7, 0 | after | `Vsb`, `Vdb` over 1.6 |
-| forward | HV NMOS 0, 0, −0.7, 0 | after | none, at 0.7 V forward bias |
+| forward, under | HV NMOS 0, 0, −0.7, 0 | after | none; 0.7 V is below the 1.6 threshold, so this says nothing about forward bias |
+| forward, over | HV NMOS 0, 0, −1.7, 0 | after | `Vsb = −1.7` over 1.6: a forward bias is flagged on magnitude alone |
 | PMOS | HV PMOS −3.2, 0, 0, 0 | after | `Vgs`, `Vgd`, `Vgb` over 3 |
 | LV | LV NMOS 1.63, 0, 0, 0 | after | over 1.6, although under PS 1.65 |
 

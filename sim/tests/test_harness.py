@@ -1,6 +1,6 @@
 """Harness tests that need neither a PDK nor ngspice (a stub PDK directory).
 
-    python3 -m unittest discover -s sim/tests
+    python3 -m pytest sim/tests
 """
 
 import contextlib
