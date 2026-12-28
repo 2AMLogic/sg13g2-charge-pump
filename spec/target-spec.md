@@ -1,10 +1,12 @@
 # Target specification: sg13g2-charge-pump
 
-**Status: proposed**
+**Status: proposed**, except rows 1 and 8, which are marked **RATIFIED**
 
-Nothing here is ratified, designed, simulated or measured. The reasoning is in
-[DR-0001](decision-records/DR-0001-output-voltage.md). Ratification follows the
-rules in [`CLAUDE.md`](../CLAUDE.md).
+Only rows 1 and 8 are ratified. The mark takes effect when the pull request that
+adds it merges, after the reviews and operator ratification that
+[`CLAUDE.md`](../CLAUDE.md) requires. Nothing here is designed, simulated or
+measured. The reasoning is in
+[DR-0001](decision-records/DR-0001-output-voltage.md).
 
 ## Common test conditions
 
@@ -26,24 +28,24 @@ rev. 1.2 (IHP-Open-PDK v0.3.0). Page numbers are its printed "Page N of 26".
 
 ## Rows
 
-"Ratify" says whether this PR asks for the row's value to be ratified now
-(**now**) or later, by a further record (**later**). Every Stretch entry that
-is `OPEN` is settled by issue #12.
+"Status" is **RATIFIED** for a ratified row and `proposed` for a row that needs
+a further record. It covers the Target entry, not the Stretch entry. Every
+Stretch entry that is `OPEN` is settled by issue #12.
 
-| # | Parameter | Target | Stretch | Test condition and corners | Source | Settled by | Ratify |
+| # | Parameter | Target | Stretch | Test condition and corners | Source | Settled by | Status |
 |---|---|---|---|---|---|---|---|
-| 1 | Input supply (`VIN`) | 3.3 V ± 10 % (2.97–3.63 V), −40 to 125 °C | — | Applies to every row | [`sky130-charge-pump` draft](https://github.com/2AMLogic/sky130-charge-pump/blob/c6c41a62b28855fd83b8c90a5aef1c926a12ba74/README.md); same range as [`sg13g2-ldo`](https://github.com/2AMLogic/sg13g2-ldo) | — | now |
-| 2 | Regulated output (`VOUT`) | 5.00 V ± 4 % (4.80–5.20 V), **conditional** on the stress study | `OPEN` | DC average, 0 and 10 mA, full grid, including reference, divider and comparator error | [DR-0001](decision-records/DR-0001-output-voltage.md); value from the sibling draft | #5 (legality), #6 (accuracy) | later |
-| 3 | Load current | ≥ 10 mA at every point | `OPEN` | `VOUT` inside row 2 at 10 mA, full grid and capacitor corners | Inherited from the sibling drafts; not a measured need (DR-0001) | — | now |
-| 4 | Output ripple at 10 mA | `OPEN` (sibling: ≤ 60 mVpp with 100 nF outside the block) | `OPEN` | Peak to peak in steady state, full grid; output capacitance and its ESR stated | Sibling draft, not re-derived; depends on the regulation method | #6 | later |
-| 5 | Power efficiency | `OPEN` (sibling: ≥ 60 % at 5–10 mA) | `OPEN` | 5 and 10 mA, `tt`, 27 °C, 3.3 V; all current from `VIN`, plate parasitic counted and stated | Ceiling derived in DR-0001: 75.8 % at 3.3 V | #6, with #4 | later |
-| 6 | Startup from `EN` | ≤ 50 µs to 4.80 V into 1 nF, no load | `OPEN` | `EN` rise from a discharged output, full grid; row 8 and row 9 limits hold throughout | Sibling draft; current budget in DR-0001 | #6 | later |
-| 7a | Shutdown current | ≤ 1 µA from `VIN` | `OPEN` | `EN` = 0, 27 °C, all five MOS corners, 3.63 V, output discharged, whole block in the deck. 125 °C value recorded, not bounded | Sibling draft; leakage budget in DR-0001 | #6 | later |
-| 7b | Output state in shutdown | No DC path between `VIN` and `VOUT` in either direction, body diodes included; `VOUT` discharged to ground inside the block, with every device inside rows 8 and 9 | — | `EN` = 0 and the shutdown transient, full grid. Discharge time and final voltage: `OPEN` | DR-0001 | #6 (time and voltage) | later |
-| 8 | Gate stress, high-voltage devices | \|`VGS`\| ≤ 3.3 V at every instant, startup and shutdown included, with L ≥ 0.6 µm (NMOS, iNMOS) or ≥ 0.5 µm (PMOS) | — | Every device, every transient, full grid | PS §2.4–§2.6, pp. 9–10. Stated at 27 °C only | #11 (other temperatures) | now |
-| 9a | Gate-drain, gate-body, drain-source and well stress | `OPEN` | — | Every peak reported by device and pair; never counted as passed | No operating limit is published (table below) | #11 | later |
-| 9b | Forward bias of any body or well junction | `OPEN` (siblings check ≤ 0.3 V; not adopted) | — | As 9a | No operating limit is published | #11 | later |
-| 10 | Area | `OPEN` (siblings: ≤ 0.65 mm² draft, 0.58 mm² drawn) | `OPEN` | Block bounding box, DRC-clean and LVS-matched layout | Lower bound in DR-0001 is for flying capacitors only | #12 | later |
+| 1 | Input supply (`VIN`) | 3.3 V ± 10 % (2.97–3.63 V), −40 to 125 °C | — | Applies to every row | [`sky130-charge-pump` draft](https://github.com/2AMLogic/sky130-charge-pump/blob/c6c41a62b28855fd83b8c90a5aef1c926a12ba74/README.md); same range as [`sg13g2-ldo`](https://github.com/2AMLogic/sg13g2-ldo) | — | **RATIFIED** |
+| 2 | Regulated output (`VOUT`) | 5.00 V ± 4 % (4.80–5.20 V), **conditional** on the stress study | `OPEN` | DC average, 0 and 10 mA, full grid, including reference, divider and comparator error | [DR-0001](decision-records/DR-0001-output-voltage.md); value from the sibling draft | #5 (legality), #6 (accuracy) | `proposed` |
+| 3 | Load current | ≥ 10 mA at every point | `OPEN` | `VOUT` inside row 2 at 10 mA, full grid and capacitor corners | Inherited from the sibling drafts; not a measured need (DR-0001) | — | `proposed` |
+| 4 | Output ripple at 10 mA | `OPEN` (sibling: ≤ 60 mVpp with 100 nF outside the block) | `OPEN` | Peak to peak in steady state, full grid; output capacitance and its ESR stated | Sibling draft, not re-derived; depends on the regulation method | #6 | `proposed` |
+| 5 | Power efficiency | `OPEN` (sibling: ≥ 60 % at 5–10 mA) | `OPEN` | 5 and 10 mA, `tt`, 27 °C, 3.3 V; all current from `VIN`, plate parasitic counted and stated | Ceiling derived in DR-0001: 75.8 % at 3.3 V | #6, with #4 | `proposed` |
+| 6 | Startup from `EN` | ≤ 50 µs to 4.80 V into 1 nF, no load | `OPEN` | `EN` rise from a discharged output, full grid; row 8 and row 9 limits hold throughout | Sibling draft; current budget in DR-0001 | #6 | `proposed` |
+| 7a | Shutdown current | ≤ 1 µA from `VIN` | `OPEN` | `EN` = 0, 27 °C, all five MOS corners, 3.63 V, output discharged, whole block in the deck. 125 °C value recorded, not bounded | Sibling draft; leakage budget in DR-0001 | #6 | `proposed` |
+| 7b | Output state in shutdown | No DC path between `VIN` and `VOUT` in either direction, body diodes included; `VOUT` discharged to ground inside the block, with every device inside rows 8 and 9 | — | `EN` = 0 and the shutdown transient, full grid. Discharge time and final voltage: `OPEN` | DR-0001 | #6 (time and voltage) | `proposed` |
+| 8 | Gate stress, high-voltage devices | \|`VGS`\| ≤ 3.3 V at every instant, startup and shutdown included, with L ≥ 0.6 µm (NMOS, iNMOS) or ≥ 0.5 µm (PMOS) | — | Every device, every transient, full grid | PS §2.4–§2.6, pp. 9–10. Stated at 27 °C only | #11 (other temperatures) | **RATIFIED** |
+| 9a | Gate-drain, gate-body, drain-source and well stress | `OPEN` | — | Every peak reported by device and pair; never counted as passed | The process specification states no operating limit; model-file figures are not adopted (table below) | #11 | `proposed` |
+| 9b | Forward bias of any body or well junction | `OPEN` (siblings check ≤ 0.3 V; not adopted) | — | As 9a | No operating limit is published | #11 | `proposed` |
+| 10 | Area | `OPEN` (siblings: ≤ 0.65 mm² draft, 0.58 mm² drawn) | `OPEN` | Block bounding box, DRC-clean and LVS-matched layout | Lower bound in DR-0001 is for flying capacitors only | #12 | `proposed` |
 
 The README draft has 11 rows. Here its "shutdown current and output state" row
 is split into 7a and 7b, and its two stress rows that are not high-voltage gate
@@ -85,4 +87,5 @@ result.
 | Drain-source breakdown minimum, LV NMOS / PMOS / iNMOS | 2.0 / 2.2 / 2.0 V | PS pp. 8–9 |
 | Junction breakdown, target only, no minimum | 12 V | PS pp. 8–10 |
 | MIM breakdown minimum | 15 V | PS §2.12, p. 13 |
+| "Maximum drain-source voltage" in the model-file headers, HV / LV | 3.3 / 1.5 V | `sg13g2_moshv_parm.lib` and `sg13g2_moslv_parm.lib`, line 52, v0.3.0; see DR-0001 |
 | Simulator warning thresholds in the HV model cards | `VGS`, `VGD`, `VGB`, `VDS` 3.0 V; `VSB`, `VDB` 1.6 V | `sg13g2_moshv_parm.lib`, v0.3.0; see DR-0001 |
