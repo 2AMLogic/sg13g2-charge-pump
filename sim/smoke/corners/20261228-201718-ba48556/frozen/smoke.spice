@@ -1,0 +1,20 @@
+* HV NMOS + HV PMOS + cap_cmim smoke bench (netlist fragment).
+* Every device node is between 0 and vint = 0.8 * VDD (2.904 V at 3.63 V), so
+* no terminal pair, body or n-well can exceed 3.3 V at any swept supply.
+Vdd vdd 0 dc 'vdd_val'
+Eint vint 0 vdd 0 0.8
+
+* NMOS: source and bulk at ground, gate at 0.3 * VDD, resistive load.
+Vng ng 0 dc '0.3*vdd_val'
+Rn vint nd 20k
+XN nd ng 0 0 sg13_hv_nmos w=2u l=0.45u ng=1 m=1
+
+* PMOS: source and n-well at vint, gate 0.3 * VDD below it, resistive load.
+Epg pg 0 vdd 0 0.5
+Rp pd 0 20k
+XP pd pg vint vint sg13_hv_pmos w=4u l=0.4u ng=1 m=1
+
+* MiM: RC low-pass biased at 0.25 * VDD; the AC gain at 1 MHz reads C.
+Vc cin 0 dc '0.25*vdd_val' ac 1
+Rc cin cn 100k
+XC cn 0 cap_cmim w=30u l=30u

@@ -1,0 +1,36 @@
+{
+  "name": "smoke",
+  "netlist": "smoke.spice",
+  "description": "HV NMOS, HV PMOS and cap_cmim bias smoke deck. Not the charge pump.",
+  "claim": "The SG13G2 HV MOS and MiM models load and simulate through sim/harness, with every device terminal pair within 3.3 V at VDD 3.3 V +/- 10 %.",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [27],
+  "analyses": ["op", "ac lin 1 1meg 1meg"],
+  "measure": {
+    "hvn_id_ua": "(op1.v(vint) - op1.v(nd)) / 20k * 1e6",
+    "hvp_id_ua": "op1.v(pd) / 20k * 1e6",
+    "cap_gain": "mag(v(cn))",
+    "hvn_vgs": "abs(op1.v(ng))",
+    "hvn_vgd": "abs(op1.v(ng) - op1.v(nd))",
+    "hvn_vds": "abs(op1.v(nd))",
+    "hvp_vgs": "abs(op1.v(pg) - op1.v(vint))",
+    "hvp_vgd": "abs(op1.v(pg) - op1.v(pd))",
+    "hvp_vds": "abs(op1.v(pd) - op1.v(vint))",
+    "hvp_vwell": "abs(op1.v(vint))",
+    "cap_vdc": "abs(op1.v(cn))"
+  },
+  "checks": {
+    "hvn_id_ua": {"min": 1},
+    "hvp_id_ua": {"min": 1},
+    "cap_gain": {"min": 0.1, "max": 0.99},
+    "hvn_vgs": {"max": 3.3},
+    "hvn_vgd": {"max": 3.3},
+    "hvn_vds": {"max": 3.3},
+    "hvp_vgs": {"max": 3.3},
+    "hvp_vgd": {"max": 3.3},
+    "hvp_vds": {"max": 3.3},
+    "hvp_vwell": {"max": 3.3},
+    "cap_vdc": {"max": 1.65, "description": "conservative bench bound; the cap_cmim operating limit is OPEN (the process spec publishes only a breakdown voltage)"}
+  }
+}

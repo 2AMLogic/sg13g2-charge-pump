@@ -38,12 +38,9 @@ belong in a block-specific replacement or subclass.
 
 This core deliberately does not know:
 
-- **This PDK's device model section names**, beyond the assumption that a
-  `tt`/`ff`/`ss`/`fs`/`sf` sweep is the useful default (`corners.py`). Most
-  open PDKs' ngspice model libraries use exactly these section names for the
-  MOS family; if this PDK's do not, edit the `sections` tuples on
-  `corners.CORNERS`' built-in entries — that is the one PDK-specific edit
-  most blocks need before their first run.
+- **This PDK's device model section names** (`corners.py`). The built-in
+  corners hold SG13G2's (`mos_tt` ... `mos_sf`, with `cap_typ`); another PDK
+  edits the `sections` tuples on `corners.CORNERS`' entries.
 - **Block-specific corners.** A capacitor-dominated block (e.g. a SAR ADC's
   CDAC) or a resistor/BJT-dominated one (e.g. a bandgap) needs corners this
   core does not define. Call `corners.register_corner()` /
@@ -176,6 +173,17 @@ stderr and exits 1. A recorded run still writes its error record first.
   measurement-only experiment declares `"evidence": {"record_kind":
   "characterization", "data_provenance": "..."}`; its successful report reads
   `CHARACTERIZED` (status `characterized`), never "all spec checks satisfied".
+
+## Device families and compiled models
+
+`sim/pdk.json` may give `model_libs` (one list of `.lib` files per
+`corners.FAMILIES` entry) in place of the single `model_lib`, and `osdi`
+(compiled Verilog-A models). Each corner names one section per family; decks
+emit every family's `.lib` lines, then the PVT `.param` lines, and load the
+OSDI files with `pre_osdi` (unquoted: a quoted path does not load). `run` and
+`selftest` exit 1 before simulating if an OSDI file is missing. The built-in
+corners are SG13G2's (`mos_tt` ... `mos_sf`, with `cap_typ`).
+`selftest --nominal-only` cuts its grid to nominal supply and one temperature.
 
 ## Running it
 
