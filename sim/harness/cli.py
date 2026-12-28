@@ -262,6 +262,12 @@ def _toolchain_preflight(
               "drift below.", file=sys.stderr)
         for drift in drifts:
             print(f"  - {drift}", file=sys.stderr)
+    missing = pdk.missing_osdi()
+    if missing:
+        print("error: compiled Verilog-A models are missing; nothing was simulated:\n"
+              + "".join(f"  - {path}\n" for path in missing)
+              + "Build them with sim/tools/build-osdi.sh", file=sys.stderr)
+        return 1
     return ngspice, toolchain_mod.summary(drifts, pins, allowed=allow_drift)
 
 
@@ -504,6 +510,9 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     sabotaged = sabotage(normal)
     temperatures = tb.temperatures_c
     supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
+    if args.nominal_only:
+        temperatures = (min(temperatures, key=lambda t: abs(t - 27.0)),)
+        supplies = [round(tb.nominal_supply_v, 6)]
 
     normal_points = build_grid(normal, temperatures, supplies)
     sabotaged_points = build_grid(sabotaged, temperatures, supplies)
@@ -616,6 +625,9 @@ def build_parser() -> argparse.ArgumentParser:
                             help="comma-separated corner or corner-set names; overrides the "
                                  "manifest's 'corners' (default: the manifest's selection)")
     p_selftest.add_argument("--jobs", type=_int_at_least(1), default=1)
+    p_selftest.add_argument("--nominal-only", action="store_true",
+                            help="nominal supply and the temperature nearest 27 C only: "
+                                 "the smallest grid that still shows corner switching")
     p_selftest.add_argument("--workdir", default="",
                             help="parent directory for this selftest's own scratch "
                                  "workspace (default: sim/<slug>/_selftest/)")

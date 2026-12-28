@@ -38,12 +38,9 @@ belong in a block-specific replacement or subclass.
 
 This core deliberately does not know:
 
-- **This PDK's device model section names**, beyond the assumption that a
-  `tt`/`ff`/`ss`/`fs`/`sf` sweep is the useful default (`corners.py`). Most
-  open PDKs' ngspice model libraries use exactly these section names for the
-  MOS family; if this PDK's do not, edit the `sections` tuples on
-  `corners.CORNERS`' built-in entries — that is the one PDK-specific edit
-  most blocks need before their first run.
+- **This PDK's device model section names** (`corners.py`). The built-in
+  corners hold SG13G2's (`mos_tt` ... `mos_sf`, with `cap_typ`); another PDK
+  edits the `sections` tuples on `corners.CORNERS`' entries.
 - **Block-specific corners.** A capacitor-dominated block (e.g. a SAR ADC's
   CDAC) or a resistor/BJT-dominated one (e.g. a bandgap) needs corners this
   core does not define. Call `corners.register_corner()` /
@@ -176,6 +173,17 @@ stderr and exits 1. A recorded run still writes its error record first.
   measurement-only experiment declares `"evidence": {"record_kind":
   "characterization", "data_provenance": "..."}`; its successful report reads
   `CHARACTERIZED` (status `characterized`), never "all spec checks satisfied".
+
+## Device families and compiled models
+
+`sim/pdk.json` may give `model_libs` (one list of `.lib` files per
+`corners.FAMILIES` entry) in place of the single `model_lib`, and `osdi`
+(compiled Verilog-A models). Each corner names one section per family; decks
+emit every family's `.lib` lines, then the PVT `.param` lines, and load the
+OSDI files with `pre_osdi` (unquoted: a quoted path does not load). `run` and
+`selftest` exit 1 before simulating if an OSDI file is missing. The built-in
+corners are SG13G2's (`mos_tt` ... `mos_sf`, with `cap_typ`).
+`selftest --nominal-only` cuts its grid to nominal supply and one temperature.
 
 ## Running it
 
@@ -332,6 +340,37 @@ those leftovers can be deleted.)
 standard library, so it runs the same way in a fresh agent container as on a
 developer box, once `sim/pdk.json` points it at an installed PDK and
 `ngspice` is on `PATH`.
+
+## Block layer: device stress (SOA) checker
+
+`soa.py` scores every terminal pair of every SG13G2 device in a deck over a
+sampled transient, against `soa_limits.json`. It is block-specific, not part
+of the generic core. The module docstring gives the usage, the verdicts and
+what it refuses.
+
+What the table holds today:
+
+| Device | Check | Bound | Stated for | Source |
+|---|---|---|---|---|
+| `sg13_hv_nmos` | gate-source | 3.3 V | 27 °C, L ≥ 0.6 µm | process spec §2.4, §2.6 |
+| `sg13_hv_pmos` | gate-source | 3.3 V | 27 °C, L ≥ 0.5 µm | process spec §2.5 |
+| `sg13_lv_nmos` | gate-source | 1.65 V | 125 °C | process spec §2.1, §2.3 |
+| `sg13_lv_pmos` | gate-source | 1.65 V | 125 °C | process spec §2.2 |
+| all | every other check | `OPEN` | | no published operating limit |
+
+`soa_limits.json` is the table the checker reads, row by row, with a note on
+each `OPEN` row. It ratifies nothing; issue #1 does.
+
+So no deck with a transistor can report `PASS` yet: its best verdict is
+`INCOMPLETE`. A gate-source peak within its bound at a temperature other than
+the stated one is `OFF_TEMPERATURE`, not a pass.
+
+The checker is not yet wired to ngspice: it takes waveforms from the caller.
+Device types it does not list (HBTs, varicap, Schottky, ESD cells, RF MIM,
+taps, `cparasitic`) are errors; add a table row and an entry in `soa.DEVICES`
+before using one.
+
+Tests need neither a PDK nor ngspice: `python -m pytest sim/tests`.
 
 ## Why extend in place rather than fork this package per block
 
