@@ -24,7 +24,7 @@ vsubt subt 0 dc 0 ac 0
 
 .control
 ac lin 1 1meg 1meg
-let w = 2 * pi * frequency
+let w = 2 * pi * real(frequency)
 * bare: whatever a plate draws beyond the device current returns through no other path
 let bare_extra = (abs(imag(i(vm0))) - abs(imag(i(vp0)))) / w
 let bare_dev = abs(imag(i(vp0))) / w
