@@ -333,6 +333,37 @@ standard library, so it runs the same way in a fresh agent container as on a
 developer box, once `sim/pdk.json` points it at an installed PDK and
 `ngspice` is on `PATH`.
 
+## Block layer: device stress (SOA) checker
+
+`soa.py` scores every terminal pair of every SG13G2 device in a deck over a
+sampled transient, against `soa_limits.json`. It is block-specific, not part
+of the generic core. The module docstring gives the usage, the verdicts and
+what it refuses.
+
+What the table holds today:
+
+| Device | Check | Bound | Stated for | Source |
+|---|---|---|---|---|
+| `sg13_hv_nmos` | gate-source | 3.3 V | 27 °C, L ≥ 0.6 µm | process spec §2.4, §2.6 |
+| `sg13_hv_pmos` | gate-source | 3.3 V | 27 °C, L ≥ 0.5 µm | process spec §2.5 |
+| `sg13_lv_nmos` | gate-source | 1.65 V | 125 °C | process spec §2.1, §2.3 |
+| `sg13_lv_pmos` | gate-source | 1.65 V | 125 °C | process spec §2.2 |
+| all | every other check | `OPEN` | | no published operating limit |
+
+`soa_limits.json` is the table the checker reads, row by row, with a note on
+each `OPEN` row. It ratifies nothing; issue #1 does.
+
+So no deck with a transistor can report `PASS` yet: its best verdict is
+`INCOMPLETE`. A gate-source peak within its bound at a temperature other than
+the stated one is `OFF_TEMPERATURE`, not a pass.
+
+The checker is not yet wired to ngspice: it takes waveforms from the caller.
+Device types it does not list (HBTs, varicap, Schottky, ESD cells, RF MIM,
+taps, `cparasitic`) are errors; add a table row and an entry in `soa.DEVICES`
+before using one.
+
+Tests need neither a PDK nor ngspice: `python -m pytest sim/tests`.
+
 ## Why extend in place rather than fork this package per block
 
 The five/eight-corner sweep, the deck-composition mechanics, the

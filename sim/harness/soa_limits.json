@@ -1,0 +1,293 @@
+{
+  "_comment": "SG13G2 per-device terminal bounds for sim/harness/soa.py. A number is a published operating limit with its source; anything else is OPEN. Breakdown values are recorded in notes and never used as bounds. This table ratifies nothing (issue #1 does).",
+  "sources": {
+    "PS": "IHP SG13G2 Open Source Process Specification Rev. 1.2 (2023-12-20), IHP-Open-PDK v0.3.0, ihp-sg13g2/libs.doc/doc/SG13G2_os_process_spec.pdf: https://github.com/IHP-GmbH/IHP-Open-PDK/blob/v0.3.0/ihp-sg13g2/libs.doc/doc/SG13G2_os_process_spec.pdf"
+  },
+  "devices": {
+    "sg13_hv_nmos": {
+      "family": "nmos",
+      "checks": {
+        "vgs": {
+          "bound_v": 3.3,
+          "temp_c": 27.0,
+          "min_length_um": 0.6,
+          "source": "PS §2.4, §2.6: VGS <= 3.3 V (maximum) @ 27 C for LG >= 0.6 um"
+        },
+        "vgd": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vgb": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vds": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.4, §2.6: BVDSS minimum 5.3 V, isolated NMOS 5.2 V (a breakdown, not a limit)."
+        },
+        "bs_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bs_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.4: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        },
+        "bd_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bd_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.4: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        }
+      }
+    },
+    "sg13_hv_pmos": {
+      "family": "pmos",
+      "checks": {
+        "vgs": {
+          "bound_v": 3.3,
+          "temp_c": 27.0,
+          "min_length_um": 0.5,
+          "source": "PS §2.5: VGS <= 3.3 V (maximum) @ 27 C for LG >= 0.5 um"
+        },
+        "vgd": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vgb": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vds": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.5: BVDSS magnitude minimum 5.3 V (a breakdown, not a limit)."
+        },
+        "bs_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bs_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.5: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        },
+        "bd_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bd_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.5: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        },
+        "well_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "well_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for the n-well to substrate junction."
+        }
+      }
+    },
+    "sg13_lv_nmos": {
+      "family": "nmos",
+      "checks": {
+        "vgs": {
+          "bound_v": 1.65,
+          "temp_c": 125.0,
+          "source": "PS §2.1, §2.3: VGS <= 1.65 V @ 125 C"
+        },
+        "vgd": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vgb": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vds": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.1, §2.3: BVDSS minimum 2.0 V (a breakdown, not a limit)."
+        },
+        "bs_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bs_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.1: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        },
+        "bd_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bd_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.1: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        }
+      }
+    },
+    "sg13_lv_pmos": {
+      "family": "pmos",
+      "checks": {
+        "vgs": {
+          "bound_v": 1.65,
+          "temp_c": 125.0,
+          "source": "PS §2.2: VGS <= 1.65 V @ 125 C"
+        },
+        "vgd": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vgb": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published; PS states one for VGS only."
+        },
+        "vds": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.2: BVDSS magnitude minimum 2.2 V (a breakdown, not a limit)."
+        },
+        "bs_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bs_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.2: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        },
+        "bd_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "bd_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.2: junction breakdown 12 V, target column only, no minimum (a breakdown, not a limit)."
+        },
+        "well_forward": {
+          "bound_v": "OPEN",
+          "note": "No forward-bias operating limit published."
+        },
+        "well_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for the n-well to substrate junction."
+        }
+      }
+    },
+    "cap_cmim": {
+      "family": "mim",
+      "checks": {
+        "plate": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published. PS §2.12: MIM breakdown minimum 15 V (a breakdown, not a limit)."
+        }
+      }
+    },
+    "rsil": {
+      "family": "resistor",
+      "checks": {
+        "ends": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        },
+        "body_1": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        },
+        "body_2": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        }
+      }
+    },
+    "rppd": {
+      "family": "resistor",
+      "checks": {
+        "ends": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        },
+        "body_1": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        },
+        "body_2": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        }
+      }
+    },
+    "rhigh": {
+      "family": "resistor",
+      "checks": {
+        "ends": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        },
+        "body_1": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        },
+        "body_2": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this resistor."
+        }
+      }
+    },
+    "dantenna": {
+      "family": "dantenna",
+      "checks": {
+        "forward": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this diode."
+        },
+        "reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this diode."
+        }
+      }
+    },
+    "dpantenna": {
+      "family": "dpantenna",
+      "checks": {
+        "forward": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this diode."
+        },
+        "reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this diode."
+        },
+        "well_forward": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this diode."
+        },
+        "well_reverse": {
+          "bound_v": "OPEN",
+          "note": "No operating limit published for this diode."
+        }
+      }
+    },
+    "isolbox": {
+      "family": "isolbox",
+      "checks": {
+        "isosub_nwell_forward": {
+          "bound_v": "OPEN",
+          "note": "PS gives no operating limit for the isolation junctions."
+        },
+        "isosub_nwell_reverse": {
+          "bound_v": "OPEN",
+          "note": "PS gives no operating limit for the isolation junctions."
+        },
+        "sub_nwell_forward": {
+          "bound_v": "OPEN",
+          "note": "PS gives no operating limit for the isolation junctions."
+        },
+        "sub_nwell_reverse": {
+          "bound_v": "OPEN",
+          "note": "PS gives no operating limit for the isolation junctions."
+        }
+      }
+    }
+  }
+}
