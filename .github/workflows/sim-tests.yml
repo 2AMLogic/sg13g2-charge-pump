@@ -18,5 +18,5 @@ jobs:
           python-version: "3.12"
       - name: Install test dependencies
         run: python -m pip install pytest==8.4.2
-      - name: Harness tests (no PDK, no ngspice)
-        run: python -m pytest sim/tests -v
+      - name: Harness and layout tests (no PDK, no ngspice)
+        run: python -m pytest sim/tests layout/tests -v

@@ -22,10 +22,11 @@ vb_both bn_both 0 dc 0 ac 0
 foreach f 1meg 100meg 1g
   ac lin 1 $f $f
   let w = 2 * pi * real(frequency)
-  let cbot = abs(imag(i(vb_bot))) / w
-  let ctop = abs(imag(i(vb_top))) / w
-  let cboth = abs(imag(i(vb_both))) / w
-  let cdev = abs(imag(i(vp_top))) / w - ctop
+  * signed transfer terms: current into an AC-grounded source, +j w C for a capacitor
+  let cbot = imag(i(vb_bot)) / w
+  let ctop = imag(i(vb_top)) / w
+  let cboth = imag(i(vb_both)) / w
+  let cdev = imag(i(vm_top)) / w
   print frequency cbot ctop cboth cdev
 end
 .endc

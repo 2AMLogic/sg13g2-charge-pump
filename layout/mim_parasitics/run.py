@@ -10,6 +10,7 @@ Records are append-only: an existing record directory is never written to.
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime
 import json
 import math
@@ -32,6 +33,8 @@ import toolchain_pin  # noqa: E402
 from harness import pdk as harness_pdk  # noqa: E402
 
 SOURCE = HERE / "plate_parasitics.spice"
+# rule categories a complete native run reports on the pinned PDK
+NATIVE_RULES = HERE / "inputs" / "native_drc_rules.json"
 CASES = ("bare", "under_route")
 KLAYOUT_PY = "klayout==0.30.12"
 CDEV_F = 3.758e-12  # cap_typ 50x50 um; checked against extraction and ngspice
@@ -39,12 +42,16 @@ CDEV_F = 3.758e-12  # cap_typ 50x50 um; checked against extraction and ngspice
 TM1_AREA_FF, TM1_PERIM_FF = 0.005649, 0.037383
 
 
-def run(cmd, cwd=None, ok=(0,)):
+def run_status(cmd, cwd=None, ok=(0,)):
     proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=900)
     if proc.returncode not in ok:
         raise RuntimeError(f"{shlex.join(map(str, cmd))}: exit {proc.returncode}\n"
                            f"{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}")
-    return proc.stdout + proc.stderr
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def run(cmd, cwd=None, ok=(0,)):
+    return run_status(cmd, cwd, ok)[1]
 
 
 def parse_netlist(text: str) -> dict:
@@ -66,6 +73,25 @@ def parse_netlist(text: str) -> dict:
     return {"device_ff": devices[0][2], "caps_ff": caps}
 
 
+def check_native_run(returncode: int, output: str, rules: list, violations: dict, expected: list):
+    """Reject a native DRC run that did not execute every rule.
+
+    The PDK runner only logs a failed table worker, then merges the surviving
+    tables and can exit 0, so an empty violation map alone proves nothing.
+    """
+    failed = re.findall(r"^.*(?:generated an exception|Traceback \(most recent call last\)).*$",
+                        output, re.MULTILINE)
+    if failed:
+        raise RuntimeError(f"native DRC worker failed: {failed[:5]}\n{output[-3000:]}")
+    missing = collections.Counter(expected) - collections.Counter(rules)
+    extra = collections.Counter(rules) - collections.Counter(expected)
+    if missing or extra:
+        raise RuntimeError(f"native DRC coverage differs from {NATIVE_RULES.name}: "
+                           f"missing {sorted(missing)[:20]}, unexpected {sorted(extra)[:20]}")
+    if returncode == 1 and not violations:
+        raise RuntimeError(f"native DRC exit 1 with no violations:\n{output[-3000:]}")
+
+
 def native_drc(pdk_dir: Path, gds: Path, top: str, work: Path, out: Path, table=None) -> dict:
     deck = pdk_dir / "libs.tech/klayout/tech/drc/run_drc.py"
     cmd = ["uv", "run", "--no-project", "--with", KLAYOUT_PY, "python", "-I", str(deck),
@@ -73,7 +99,7 @@ def native_drc(pdk_dir: Path, gds: Path, top: str, work: Path, out: Path, table=
            "--run_mode=flat", "--no_density", "--mp=2"]
     if table:
         cmd.append(f"--table={table}")
-    run(cmd, ok=(0, 1))
+    returncode, output = run_status(cmd, ok=(0, 1))
     dbs = sorted(work.glob("*.lyrdb"))
     if not dbs:
         raise RuntimeError(f"native DRC wrote no result database in {work}")
@@ -84,6 +110,8 @@ def native_drc(pdk_dir: Path, gds: Path, top: str, work: Path, out: Path, table=
         for item in tree.find("items"):
             name = item.findtext("category").strip("'")
             violations[name] = violations.get(name, 0) + 1
+    expected = json.loads(NATIVE_RULES.read_text())[table or "full"]
+    check_native_run(returncode, output, rules, violations, expected)
     home = str(Path.home())
     for i, db in enumerate(dbs):
         name = out.name if i == 0 else f"{i}-{out.name}"
@@ -102,6 +130,13 @@ def values(log: str, name: str) -> list[float]:
     if not found:
         raise RuntimeError(f"ngspice printed no {name}:\n{log[-2000:]}")
     return [float(v) for v in found]
+
+
+def check_superposition(points: list, tol: float = 1e-5):
+    """Signed transfer terms must add: both plates driven = bottom only + top only."""
+    for p in points:
+        if not math.isclose(p["cbot_ff"] + p["ctop_ff"], p["cboth_ff"], rel_tol=tol):
+            raise RuntimeError(f"RF transfer terms do not add at {p['hz']:g} Hz: {p}")
 
 
 def selected_values(path: Path) -> dict:
@@ -182,6 +217,7 @@ def main() -> int:
             cols = {k: values(log, k) for k in ("cbot", "ctop", "cboth", "cdev")}
             rf[corner] = [{"hz": f, **{f"{k}_ff": v[i] * 1e15 for k, v in cols.items()}}
                           for i, f in enumerate(freqs)]
+            check_superposition(rf[corner])
             (rec / f"rfcmim.{corner}.log").write_text(log.replace(str(pdk_dir), "$PDK_PATH"))
         data["rfcmim"] = rf
 

@@ -13,6 +13,28 @@ sys.path.insert(0, str(STUDY))
 import run  # noqa: E402
 
 
+def vmim_errors(shapes: list) -> list[str]:
+    """Violations of the published Vmim rules, on both axes and all four edges."""
+    by = {s["name"]: s for s in shapes}
+    cut, pitch, count = (by["Vmim"]["rect_um"], by["Vmim"]["array"]["pitch_um"],
+                         by["Vmim"]["array"]["count"])
+    errors = []
+    for axis, label in enumerate("xy"):
+        size = round(cut[axis + 2] - cut[axis], 3)
+        if size != 0.42:  # TV1.a
+            errors.append(f"{label} size {size}")
+        if round(pitch[axis] - size, 3) < 0.42:  # TV1.b
+            errors.append(f"{label} space {pitch[axis] - size:.3f}")
+    for name, rule in (("MIM", 0.36), ("TopMetal1 top plate", 0.42), ("Metal5 bottom plate", 0.1)):
+        box = by[name]["rect_um"]
+        for axis, label in enumerate("xy"):
+            last = cut[axis + 2] + (count[axis] - 1) * pitch[axis]
+            for side, margin in (("low", cut[axis] - box[axis]), ("high", box[axis + 2] - last)):
+                if round(margin, 3) < rule:
+                    errors.append(f"{name} {side} {label} enclosure {margin:.3f}")
+    return errors
+
+
 class SelectedRatioTest(unittest.TestCase):
     def test_source_matches_its_record(self):
         rid = re.search(r"Source record : records/(\S+)/", run.SOURCE.read_text()).group(1)
@@ -37,19 +59,57 @@ class SelectedRatioTest(unittest.TestCase):
         self.assertEqual(routed["shapes"][-1]["layer"], [50, 0])
 
     def test_vmim_published_dimensions(self):
-        """Neither DRC deck sizes Vmim, so check the drawn array here."""
+        """Neither DRC deck sizes Vmim, so check the drawn arrays here."""
+        for name in ("bare", "under_route", "negative_mim_c"):
+            with self.subTest(name):
+                shapes = json.loads((STUDY / "inputs" / f"{name}.json").read_text())["shapes"]
+                self.assertEqual(vmim_errors(shapes), [])
+
+    def test_vmim_check_sees_each_axis_and_edge(self):
         shapes = json.loads((STUDY / "inputs" / "bare.json").read_text())["shapes"]
-        by = {s["name"]: s for s in shapes}
-        via, pitch, count = (by["Vmim"]["rect_um"], by["Vmim"]["array"]["pitch_um"][0],
-                             by["Vmim"]["array"]["count"][0])
-        size = via[2] - via[0]
-        last = via[2] + (count - 1) * pitch
-        self.assertAlmostEqual(size, 0.42)  # TV1.a
-        self.assertGreaterEqual(pitch - size, 0.42)  # TV1.b
-        for name, rule in (("MIM", 0.36), ("TopMetal1 top plate", 0.42), ("Metal5 bottom plate", 0.1)):
-            box = by[name]["rect_um"]
-            self.assertGreaterEqual(round(via[0] - box[0], 3), rule, name)
-            self.assertGreaterEqual(round(box[2] - last, 3), rule, name)
+        index = next(i for i, s in enumerate(shapes) if s["name"] == "Vmim")
+        x0, y0, x1, y1 = shapes[index]["rect_um"]
+        planted = {
+            "x size": ("rect_um", [x0, y0, x1 + 0.01, y1]),
+            "y size": ("rect_um", [x0, y0, x1, y1 + 0.01]),
+            "x pitch": ("array", {"pitch_um": [0.5, 1.26], "count": [39, 39]}),
+            "y pitch": ("array", {"pitch_um": [1.26, 0.5], "count": [39, 39]}),
+            "left edge": ("rect_um", [0.1, y0, 0.52, y1]),
+            "bottom edge": ("rect_um", [x0, 0.1, x1, 0.52]),
+            "right edge": ("array", {"pitch_um": [1.26, 1.26], "count": [40, 39]}),
+            "top edge": ("array", {"pitch_um": [1.26, 1.26], "count": [39, 40]}),
+        }
+        for label, (key, value) in planted.items():
+            with self.subTest(label):
+                bad = [dict(s) for s in shapes]
+                bad[index][key] = value
+                self.assertNotEqual(vmim_errors(bad), [])
+
+
+class NativeDrcCoverageTest(unittest.TestCase):
+    EXPECTED = ["M1.a", "MIM.c", "MIM.d"]
+
+    def test_complete_run_passes(self):
+        run.check_native_run(0, "DRC Check Passed", self.EXPECTED, {}, self.EXPECTED)
+        run.check_native_run(1, "violations", self.EXPECTED, {"MIM.c": 5}, self.EXPECTED)
+
+    def test_failed_or_partial_run_is_rejected(self):
+        for label, args in {
+            "worker exception": (0, "ERROR | mim generated an exception: exit 1", self.EXPECTED, {}),
+            "crash": (1, "Traceback (most recent call last):", self.EXPECTED, {"MIM.c": 5}),
+            "missing table": (0, "", ["M1.a"], {}),
+            "exit 1, nothing reported": (1, "", self.EXPECTED, {}),
+        }.items():
+            with self.subTest(label), self.assertRaises(RuntimeError):
+                run.check_native_run(*args, self.EXPECTED)
+
+
+class RfSignTest(unittest.TestCase):
+    def test_superposition_needs_signed_terms(self):
+        point = {"hz": 1e9, "cbot_ff": 25.22815, "ctop_ff": -0.025614, "cboth_ff": 25.20253}
+        run.check_superposition([point])
+        with self.assertRaises(RuntimeError):
+            run.check_superposition([{**point, "ctop_ff": 0.025614}])
 
 
 if __name__ == "__main__":
