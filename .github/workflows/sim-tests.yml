@@ -1,0 +1,17 @@
+name: sim-tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Harness tests (no PDK, no ngspice)
+        run: python3 -m unittest discover -s sim/tests -v

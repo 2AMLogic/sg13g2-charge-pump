@@ -32,6 +32,15 @@ EXTENSION POINT -- ``sim/pdk.json`` (block-authored, not part of this core):
                                                   // dir -- the file
                                                   // corners.py's ``.lib``
                                                   // sections are read from
+      "model_libs": {                              // optional -- replaces
+        "mos": ["a/cornerMOShv.lib", "a/cornerMOSlv.lib"],  // "model_lib" for a
+        "cap": ["a/cornerCAP.lib"]                 // PDK that keeps device
+      },                                           // families in separate
+                                                   // files; one non-empty list
+                                                   // per corners.FAMILIES entry
+      "osdi": ["libs.tech/ngspice/osdi/psp103.osdi"],  // optional -- compiled
+                                                   // Verilog-A models that
+                                                   // decks must pre_osdi-load
       "design_include": "libs.tech/ngspice/design.ngspice", // optional --
                                                   // global switches/params
                                                   // included ahead of the
@@ -51,6 +60,7 @@ has no way to know in advance.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from dataclasses import dataclass
@@ -116,6 +126,28 @@ class Pdk:
     source: str           # how it was found (for provenance)
     model_lib_rel: str    # relative path to the model .lib file, from config
     design_include_rel: str | None = None
+    #: ``((family, (relative lib paths...)), ...)``; empty means every family's
+    #: sections come from the single ``model_lib``.
+    family_libs_rel: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    osdi_rel: tuple[str, ...] = ()
+
+    def libs_for(self, family: str) -> tuple[Path, ...]:
+        """The ``.lib`` files ``family``'s corner section is read from."""
+        if not self.family_libs_rel:
+            return (self.model_lib,)
+        for name, rels in self.family_libs_rel:
+            if name == family:
+                return tuple(self.path / rel for rel in rels)
+        raise PdkConfigError(
+            f"sim/{CONFIG_FILENAME}: 'model_libs' names no file for device family {family!r}"
+        )
+
+    @property
+    def osdi_files(self) -> tuple[Path, ...]:
+        return tuple(self.path / rel for rel in self.osdi_rel)
+
+    def missing_osdi(self) -> list[Path]:
+        return [path for path in self.osdi_files if not path.is_file()]
 
     @property
     def model_lib(self) -> Path:
@@ -129,16 +161,25 @@ class Pdk:
 
     @property
     def version(self) -> str:
-        """Best-effort install revision, if the PDK records one in SOURCES."""
-        sources = self.path / "SOURCES"
-        if sources.is_file():
-            text = sources.read_text().strip()
-            if text:
-                return text.splitlines()[0].strip()
+        """Best-effort install revision: the first line of ``SOURCES``
+        (open_pdks) or ``.fetched-version`` (release-tarball installs)."""
+        for marker in ("SOURCES", ".fetched-version"):
+            candidate = self.path / marker
+            if candidate.is_file():
+                text = candidate.read_text().strip()
+                if text:
+                    return text.splitlines()[0].strip()
         return "unknown"
 
     def provenance(self) -> dict:
+        # Hashes identify the compiled model bytes a result was taken with;
+        # the version marker alone says nothing about them.
+        osdi = {
+            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in self.osdi_files if path.is_file()
+        }
         return {
+            **({"osdi_sha256": osdi} if osdi else {}),
             "name": self.name,
             "path": str(self.path),
             "variant": self.variant,
@@ -180,8 +221,34 @@ def _require_config(config: dict, key: str, path_hint: Path) -> str:
     return value
 
 
-def _is_valid_variant_dir(path: Path, model_lib_rel: str) -> bool:
-    return (path / model_lib_rel).is_file()
+def _string_list(value, key: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+        raise PdkConfigError(f"sim/{CONFIG_FILENAME}: {key} must be an array of paths")
+    return tuple(value)
+
+
+def _model_files(config: dict, sim_dir: Path) -> dict:
+    """The model-file fields of :class:`Pdk`, from ``model_libs`` or ``model_lib``."""
+    families = config.get("model_libs")
+    osdi = _string_list(config.get("osdi", []), "'osdi'")
+    if families is None:
+        return {"model_lib_rel": _require_config(config, "model_lib", sim_dir),
+                "osdi_rel": osdi}
+    if not isinstance(families, dict) or not families:
+        raise PdkConfigError(f"sim/{CONFIG_FILENAME}: 'model_libs' must be a non-empty object")
+    family_libs = tuple(
+        (name, _string_list(rels, f"model_libs.{name}")) for name, rels in families.items()
+    )
+    if not all(rels for _, rels in family_libs):
+        raise PdkConfigError(f"sim/{CONFIG_FILENAME}: 'model_libs' has an empty family")
+    return {"model_lib_rel": family_libs[0][1][0], "family_libs_rel": family_libs,
+            "osdi_rel": osdi}
+
+
+def _is_valid_variant_dir(path: Path, files: dict) -> bool:
+    rels = [files["model_lib_rel"]]
+    rels += [rel for _, family in files.get("family_libs_rel", ()) for rel in family]
+    return all((path / rel).is_file() for rel in rels)
 
 
 def find_pdk(sim_dir: Path | None = None) -> Pdk:
@@ -190,7 +257,7 @@ def find_pdk(sim_dir: Path | None = None) -> Pdk:
     config = _load_config(sim_dir)
 
     name = _require_config(config, "name", sim_dir)
-    model_lib_rel = _require_config(config, "model_lib", sim_dir)
+    files = _model_files(config, sim_dir)
     design_include_rel = config.get("design_include")
     variant = os.environ.get("PDK") or config.get("variant") or config.get("default_variant")
     if not variant:
@@ -202,14 +269,14 @@ def find_pdk(sim_dir: Path | None = None) -> Pdk:
     direct = os.environ.get(env_var)
     if direct:
         path = _expand(direct)
-        if not _is_valid_variant_dir(path, model_lib_rel):
+        if not _is_valid_variant_dir(path, files):
             raise PdkNotFound(
                 f"${env_var}={direct} does not look like a {name} variant directory "
-                f"(expected {path / model_lib_rel}).\n\n" + INSTALL_HINT
+                f"(expected {path / files['model_lib_rel']} and the other configured model files).\n\n" + INSTALL_HINT
             )
         return Pdk(
             name=name, path=path, variant=path.name, source=env_var,
-            model_lib_rel=model_lib_rel, design_include_rel=design_include_rel,
+            design_include_rel=design_include_rel, **files,
         )
 
     tried: list[str] = []
@@ -218,20 +285,20 @@ def find_pdk(sim_dir: Path | None = None) -> Pdk:
     if pdk_root:
         path = _expand(pdk_root) / variant
         tried.append(str(path))
-        if _is_valid_variant_dir(path, model_lib_rel):
+        if _is_valid_variant_dir(path, files):
             return Pdk(
                 name=name, path=path, variant=variant, source="PDK_ROOT",
-                model_lib_rel=model_lib_rel, design_include_rel=design_include_rel,
+                design_include_rel=design_include_rel, **files,
             )
 
     roots = list(config.get("search_roots") or ()) + list(BUILTIN_SEARCH_ROOTS)
     for root in roots:
         path = _expand(root) / variant
         tried.append(str(path))
-        if _is_valid_variant_dir(path, model_lib_rel):
+        if _is_valid_variant_dir(path, files):
             return Pdk(
                 name=name, path=path, variant=variant, source=f"search_root:{root}",
-                model_lib_rel=model_lib_rel, design_include_rel=design_include_rel,
+                design_include_rel=design_include_rel, **files,
             )
 
     raise PdkNotFound(

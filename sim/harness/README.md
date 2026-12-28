@@ -177,6 +177,17 @@ stderr and exits 1. A recorded run still writes its error record first.
   "characterization", "data_provenance": "..."}`; its successful report reads
   `CHARACTERIZED` (status `characterized`), never "all spec checks satisfied".
 
+## Device families and compiled models
+
+`sim/pdk.json` may give `model_libs` (one list of `.lib` files per
+`corners.FAMILIES` entry) in place of the single `model_lib`, and `osdi`
+(compiled Verilog-A models). Each corner names one section per family; decks
+emit every family's `.lib` lines, then the PVT `.param` lines, and load the
+OSDI files with `pre_osdi` (unquoted: a quoted path does not load). `run` and
+`selftest` exit 1 before simulating if an OSDI file is missing. The built-in
+corners are SG13G2's (`mos_tt` ... `mos_sf`, with `cap_typ`).
+`selftest --nominal-only` cuts its grid to nominal supply and one temperature.
+
 ## Running it
 
 From `sim/`:

@@ -51,7 +51,7 @@ DEFAULT_NOMINAL_SUPPLY_V: float = 3.3   # draft nominal supply (README target ta
 #: generated deck (see runner.compose_deck). The generic core sweeps only
 #: "mos" by default; a block adds families (and per-corner sections for them)
 #: as it needs them.
-FAMILIES: tuple[str, ...] = ("mos",)
+FAMILIES: tuple[str, ...] = ("mos", "cap")
 
 
 @dataclass(frozen=True)
@@ -64,16 +64,18 @@ class Corner:
     description: str = ""
 
 
-#: The classic five MOS corners. Section names match FAMILIES = ("mos",);
-#: most open PDKs use exactly these strings as their `.lib` section names --
-#: if this PDK's model library uses different ones, edit the tuples below
-#: rather than the surrounding mechanics.
+#: The classic five MOS corners, with SG13G2's ``.lib`` section names. The
+#: capacitor family stays typical across them: these are *MOS* corners, and a
+#: block that sweeps capacitor spread registers its own (register_corner).
 CORNERS: dict[str, Corner] = {
-    "tt": Corner("tt", ("tt",), "typical NMOS / typical PMOS"),
-    "ff": Corner("ff", ("ff",), "fast NMOS / fast PMOS"),
-    "ss": Corner("ss", ("ss",), "slow NMOS / slow PMOS"),
-    "fs": Corner("fs", ("fs",), "fast NMOS / slow PMOS"),
-    "sf": Corner("sf", ("sf",), "slow NMOS / fast PMOS"),
+    name: Corner(name, (f"mos_{name}", "cap_typ"), description)
+    for name, description in (
+        ("tt", "typical NMOS / typical PMOS"),
+        ("ff", "fast NMOS / fast PMOS"),
+        ("ss", "slow NMOS / slow PMOS"),
+        ("fs", "fast NMOS / slow PMOS"),
+        ("sf", "slow NMOS / fast PMOS"),
+    )
 }
 
 CORNER_SETS: dict[str, tuple[str, ...]] = {
