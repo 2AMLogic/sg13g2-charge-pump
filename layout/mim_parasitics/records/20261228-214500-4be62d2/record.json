@@ -1,0 +1,220 @@
+{
+  "record": "20261228-214500-4be62d2",
+  "runner_commit": "4be62d2",
+  "runner_inputs_dirty": false,
+  "klt": "klt 0.10.14",
+  "klt_command": "uvx --from git+https://github.com/2AMLogic/klayout-tools@06e558f074904665748c3c4c62f544a0a5dba083 klt",
+  "pdk": "IHP-Open-PDK 0.3.0",
+  "ngspice": "ngspice-47 : Circuit level simulation program",
+  "native_drc_klayout_python": "klayout==0.30.12",
+  "commands": [
+    "klt draw --params bare.json --cell-name mim_bare -o bare.gds",
+    "klt draw --params under_route.json --cell-name mim_under_route -o under_route.gds",
+    "klt draw --params negative_mim_c.json --cell-name mim_negative_mim_c -o negative_mim_c.gds",
+    "klt drc bare.gds --deck sg13g2 --portable-paths --format json -o bare.drc.json",
+    "klt extract bare.gds --deck sg13g2 --parasitics --top-cell-pins -o bare.extracted.spice --format json",
+    "klt drc under_route.gds --deck sg13g2 --portable-paths --format json -o under_route.drc.json",
+    "klt extract under_route.gds --deck sg13g2 --parasitics --top-cell-pins -o under_route.extracted.spice --format json"
+  ],
+  "cases": {
+    "bare": {
+      "device_ff": 3758.0,
+      "caps_ff": {
+        "MINUS-vsubs": 25.230057,
+        "PLUS-vsubs": 22.108131,
+        "MINUS-PLUS": 0.128124
+      },
+      "curated_drc": "clean",
+      "native_drc": {
+        "klayout_executable": "0.30.12",
+        "rules_in_database": 862,
+        "mim_rules": [
+          "MIM.a",
+          "MIM.b",
+          "MIM.c",
+          "MIM.d",
+          "MIM.e",
+          "MIM.f",
+          "MIM.g",
+          "MIM.h"
+        ],
+        "violations": {}
+      },
+      "provenance": {
+        "klt_version": "0.10.14",
+        "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+        "klt_reinstall_spec": "klayout-tools==0.10.14",
+        "klayout_version": "0.30.14",
+        "pdk": null,
+        "deck": {
+          "name": "sg13g2",
+          "content_hash": "sha256:789879d45726d1c53e23e10c81beadab09be23121de330965428cb7df882d592",
+          "released": true,
+          "options": {
+            "parasitic_corner": "nominal"
+          },
+          "options_explicit": {
+            "parasitic_corner": false
+          },
+          "options_hash": "sha256:a433e944a4ca6fd4ae89a3d0239b2c0eb35742dd4ccc3b013da947e9d8c0913d"
+        },
+        "input": {
+          "content_hash": "sha256:1e43cb61e726d0f5c98738d3198ee23d2f9ee99ff203a2b1c508c91ff721c477",
+          "role": "layout"
+        },
+        "klayout_version_mismatch": false
+      }
+    },
+    "under_route": {
+      "device_ff": 3758.0,
+      "caps_ff": {
+        "MINUS-vsubs": 14.269161000000002,
+        "PLUS-vsubs": 22.108131,
+        "ROUTE-vsubs": 11.255199000000001,
+        "MINUS-PLUS": 0.128124,
+        "MINUS-ROUTE": 103.2576
+      },
+      "curated_drc": "clean",
+      "native_drc": {
+        "klayout_executable": "0.30.12",
+        "rules_in_database": 862,
+        "mim_rules": [
+          "MIM.a",
+          "MIM.b",
+          "MIM.c",
+          "MIM.d",
+          "MIM.e",
+          "MIM.f",
+          "MIM.g",
+          "MIM.h"
+        ],
+        "violations": {}
+      },
+      "provenance": {
+        "klt_version": "0.10.14",
+        "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+        "klt_reinstall_spec": "klayout-tools==0.10.14",
+        "klayout_version": "0.30.14",
+        "pdk": null,
+        "deck": {
+          "name": "sg13g2",
+          "content_hash": "sha256:789879d45726d1c53e23e10c81beadab09be23121de330965428cb7df882d592",
+          "released": true,
+          "options": {
+            "parasitic_corner": "nominal"
+          },
+          "options_explicit": {
+            "parasitic_corner": false
+          },
+          "options_hash": "sha256:a433e944a4ca6fd4ae89a3d0239b2c0eb35742dd4ccc3b013da947e9d8c0913d"
+        },
+        "input": {
+          "content_hash": "sha256:1b07f4b867c203249f85d21cf5262a206d54110551ba4ae935bb42c2a65e58af",
+          "role": "layout"
+        },
+        "klayout_version_mismatch": false
+      }
+    }
+  },
+  "negative_control": {
+    "klayout_executable": "0.30.12",
+    "rules_in_database": 2,
+    "mim_rules": [
+      "MIM.c",
+      "MIM.d"
+    ],
+    "violations": {
+      "MIM.c": 5
+    }
+  },
+  "native_drc_klayout_executable": "0.30.12",
+  "curated_drc_unenforced_rules": 239,
+  "rfcmim": {
+    "cap_typ": [
+      {
+        "hz": 1000000.0,
+        "cbot_ff": 25.840339999999998,
+        "ctop_ff": 0.0009999727999999999,
+        "cboth_ff": 25.84134,
+        "cdev_ff": 3758.0
+      },
+      {
+        "hz": 100000000.0,
+        "cbot_ff": 25.83353,
+        "ctop_ff": 0.0007282631,
+        "cboth_ff": 25.834259999999997,
+        "cdev_ff": 3758.177
+      },
+      {
+        "hz": 1000000000.0,
+        "cbot_ff": 25.22815,
+        "ctop_ff": -0.0256137,
+        "cboth_ff": 25.202530000000003,
+        "cdev_ff": 3775.7739999999994
+      }
+    ],
+    "cap_bcs": [
+      {
+        "hz": 1000000.0,
+        "cbot_ff": 25.840339999999998,
+        "ctop_ff": 0.0009999755000000001,
+        "cboth_ff": 25.84134,
+        "cdev_ff": 3383.0
+      },
+      {
+        "hz": 100000000.0,
+        "cbot_ff": 25.8335,
+        "ctop_ff": 0.0007553798999999999,
+        "cboth_ff": 25.834259999999997,
+        "cdev_ff": 3383.144
+      },
+      {
+        "hz": 1000000000.0,
+        "cbot_ff": 25.22548,
+        "ctop_ff": -0.0229486,
+        "cboth_ff": 25.202530000000003,
+        "cdev_ff": 3397.428
+      }
+    ],
+    "cap_wcs": [
+      {
+        "hz": 1000000.0,
+        "cbot_ff": 25.840339999999998,
+        "ctop_ff": 0.0009999701,
+        "cboth_ff": 25.84134,
+        "cdev_ff": 4133.0
+      },
+      {
+        "hz": 100000000.0,
+        "cbot_ff": 25.83356,
+        "ctop_ff": 0.0007011462,
+        "cboth_ff": 25.834259999999997,
+        "cdev_ff": 4133.214
+      },
+      {
+        "hz": 1000000000.0,
+        "cbot_ff": 25.230809999999998,
+        "ctop_ff": -0.0282807,
+        "cboth_ff": 25.202530000000003,
+        "cdev_ff": 4154.462
+      }
+    ]
+  },
+  "ratios_others_ac_ground": {
+    "bot": {
+      "bare": 0.006713692655667908,
+      "under_route": 0.031273752261841405
+    },
+    "top": {
+      "bare": 0.005882951303885046,
+      "under_route": 0.005882951303885046
+    }
+  },
+  "top_feed_only_estimate_ff": 1.217025,
+  "demo": {
+    "bare_dev": 3758.0,
+    "bare_extra": -5.39238e-13,
+    "cbot": 117.5277,
+    "ctop": 22.108310000000003
+  }
+}

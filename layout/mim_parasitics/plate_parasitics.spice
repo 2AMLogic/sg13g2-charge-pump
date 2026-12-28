@@ -1,0 +1,28 @@
+* Single source of truth for the cap_cmim flying-capacitor plate parasitics.
+* Read it with .include; do not copy the numbers into a deck.
+*
+* Source record : records/20261228-214500-4be62d2/
+* Kind          : extracted estimate (klt curated sg13g2 parasitic deck, nominal
+*                 corner). Not silicon data, not a field-solver result.
+* Case          : one 50x50 um cap_cmim, one 30 um Metal4 route under the bottom
+*                 plate. Conservative against the bare case; NOT an upper bound.
+* Termination   : route and substrate are both AC ground.
+* Normalisation : device capacitance 3.758 pF (50x50 um, cap_typ).
+* bot = MINUS (Metal5): (14.269 fF to substrate + 103.258 fF to route) / 3.758 pF
+* top = PLUS  (TopMetal1): 22.108 fF to substrate / 3.758 pF. This is the deck's
+*   value and overstates the term: the deck does not apply bottom-plate shielding
+*   (2AMLogic/klayout-tools#11781).
+*
+* Use only with a schematic cap_cmim, which carries no plate parasitic. Never add
+* it to cap_rfcmim or to an extracted netlist: both already contain one.
+* The ratios were measured on a 50x50 um unit: use m = number of units; do not
+* apply them to other plate sizes.
+
+.param mim_cpar_bot_ratio = 0.031274
+.param mim_cpar_top_ratio = 0.005883
+.param mim_cpar_cunit = 3.758p
+
+.subckt mim_plate_par plus minus sub m=1
+ctop plus sub {m * mim_cpar_cunit * mim_cpar_top_ratio}
+cbot minus sub {m * mim_cpar_cunit * mim_cpar_bot_ratio}
+.ends mim_plate_par

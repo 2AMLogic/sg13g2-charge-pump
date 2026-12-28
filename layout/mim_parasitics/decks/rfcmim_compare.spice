@@ -1,0 +1,33 @@
+* cap_rfcmim 50x50 um, wfeed 5 um: effective plate-to-bn capacitance by terminal condition.
+* @PDK@ and @CORNER@ are filled in by run.py.
+.lib "@PDK@/libs.tech/ngspice/models/cornerCAP.lib" @CORNER@
+
+* bot: MINUS (bottom plate) driven, PLUS at AC ground
+xbot p_bot m_bot bn_bot cap_rfcmim w=50u l=50u wfeed=5u
+vp_bot p_bot 0 dc 0 ac 0
+vm_bot m_bot 0 dc 0 ac 1
+vb_bot bn_bot 0 dc 0 ac 0
+* top: PLUS driven, MINUS at AC ground
+xtop p_top m_top bn_top cap_rfcmim w=50u l=50u wfeed=5u
+vp_top p_top 0 dc 0 ac 1
+vm_top m_top 0 dc 0 ac 0
+vb_top bn_top 0 dc 0 ac 0
+* both: both plates driven together (no current through the device capacitor)
+xboth p_both m_both bn_both cap_rfcmim w=50u l=50u wfeed=5u
+vp_both p_both 0 dc 0 ac 1
+vm_both m_both 0 dc 0 ac 1
+vb_both bn_both 0 dc 0 ac 0
+
+.control
+foreach f 1meg 100meg 1g
+  ac lin 1 $f $f
+  let w = 2 * pi * real(frequency)
+  * signed transfer terms: current into an AC-grounded source, +j w C for a capacitor
+  let cbot = imag(i(vb_bot)) / w
+  let ctop = imag(i(vb_top)) / w
+  let cboth = imag(i(vb_both)) / w
+  let cdev = imag(i(vm_top)) / w
+  print frequency cbot ctop cboth cdev
+end
+.endc
+.end
