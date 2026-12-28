@@ -1,7 +1,7 @@
 * Single source of truth for the cap_cmim flying-capacitor plate parasitics.
 * Read it with .include; do not copy the numbers into a deck.
 *
-* Source record : records/20261228-212110-f0e8988/
+* Source record : records/20261228-214500-4be62d2/
 * Kind          : extracted estimate (klt curated sg13g2 parasitic deck, nominal
 *                 corner). Not silicon data, not a field-solver result.
 * Case          : one 50x50 um cap_cmim, one 30 um Metal4 route under the bottom
