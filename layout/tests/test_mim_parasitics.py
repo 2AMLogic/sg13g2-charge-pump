@@ -36,6 +36,21 @@ class SelectedRatioTest(unittest.TestCase):
         self.assertEqual(routed["labels"][:-1], bare["labels"])
         self.assertEqual(routed["shapes"][-1]["layer"], [50, 0])
 
+    def test_vmim_published_dimensions(self):
+        """Neither DRC deck sizes Vmim, so check the drawn array here."""
+        shapes = json.loads((STUDY / "inputs" / "bare.json").read_text())["shapes"]
+        by = {s["name"]: s for s in shapes}
+        via, pitch, count = (by["Vmim"]["rect_um"], by["Vmim"]["array"]["pitch_um"][0],
+                             by["Vmim"]["array"]["count"][0])
+        size = via[2] - via[0]
+        last = via[2] + (count - 1) * pitch
+        self.assertAlmostEqual(size, 0.42)  # TV1.a
+        self.assertGreaterEqual(pitch - size, 0.42)  # TV1.b
+        for name, rule in (("MIM", 0.36), ("TopMetal1 top plate", 0.42), ("Metal5 bottom plate", 0.1)):
+            box = by[name]["rect_um"]
+            self.assertGreaterEqual(round(via[0] - box[0], 3), rule, name)
+            self.assertGreaterEqual(round(box[2] - last, 3), rule, name)
+
 
 if __name__ == "__main__":
     unittest.main()

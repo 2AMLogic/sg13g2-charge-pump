@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<report-database>
+ <description>Main DRC Run Report at</description>
+ <original-file/>
+ <generator>drc: script='~/share/pdk/ihp-sg13g2/libs.tech/klayout/tech/drc/ihp-sg13g2.drc'</generator>
+ <top-cell>mim_negative_mim_c</top-cell>
+ <tags>
+ </tags>
+ <categories>
+  <category>
+   <name>MIM.c</name>
+   <description>6.11. MIM.c : Min. Metal5 enclosure of MIM is 0.6 um</description>
+   <categories>
+   </categories>
+  </category>
+  <category>
+   <name>MIM.d</name>
+   <description>6.11. MIM.d : Min. MIM enclosure of TopVia1 is 0.36 um</description>
+   <categories>
+   </categories>
+  </category>
+ </categories>
+ <cells>
+  <cell>
+   <name>mim_negative_mim_c</name>
+   <variant/>
+   <layout-name/>
+   <references>
+   </references>
+  </cell>
+ </cells>
+ <items>
+  <item>
+   <tags/>
+   <category>'MIM.c'</category>
+   <cell>mim_negative_mim_c</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (-0.5,-0.332;-0.5,22.5;0,22.832;0,0)</value>
+   </values>
+  </item>
+  <item>
+   <tags/>
+   <category>'MIM.c'</category>
+   <cell>mim_negative_mim_c</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (0,27.168;-0.5,27.5;-0.5,50.332;0,50)</value>
+   </values>
+  </item>
+  <item>
+   <tags/>
+   <category>'MIM.c'</category>
+   <cell>mim_negative_mim_c</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (0,50;-0.332,50.5;50.332,50.5;50,50)</value>
+   </values>
+  </item>
+  <item>
+   <tags/>
+   <category>'MIM.c'</category>
+   <cell>mim_negative_mim_c</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (-0.332,-0.5;0,0;50,0;50.332,-0.5)</value>
+   </values>
+  </item>
+  <item>
+   <tags/>
+   <category>'MIM.c'</category>
+   <cell>mim_negative_mim_c</cell>
+   <visited>false</visited>
+   <multiplicity>1</multiplicity>
+   <comment/>
+   <image/>
+   <values>
+    <value>polygon: (50.5,-0.332;50,0;50,50;50.5,50.332)</value>
+   </values>
+  </item>
+ </items>
+</report-database>

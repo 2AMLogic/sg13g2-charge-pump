@@ -1,0 +1,36 @@
+* extracted by klt extract --deck sg13g2
+* parasitic model (--parasitics):
+* - capacitance: net-to-ground for every net's own (non-coupled) area/perimeter, plus net-to-net for the vertical-overlap coupling `coupling` describes below -- a coupled net pair gets a direct capacitor between their two hub nodes, not just capacitors to the deck's ground/substrate net
+* - coupling: vertical overlap (crossover) unconditionally -- where one net's conductor on an adjacent metal level sits directly over another *distinct* net's conductor, that overlap area is charged between the two nets instead of to ground (issue #760) -- plus lateral (same-layer, sidewall) coupling, but only for a net pair naming one of the caller's declared `--critical-net` nets (issue #976): facing-edge length within that layer's own minimum-spacing lookback is charged between the two nets, *additively* (not deducted from either net's substrate fringe term, unlike the vertical case -- a known simplification). Any same-layer pair with neither side named `--critical-net`, and fringe shielding in general, are still not modelled
+* - resistance: single lumped series resistance per net, counted from the sheet resistance of the net's conductor fragments (poly and the metal stack) only -- contact and via (cut) resistance is not part of the written star or ladder, although a terminal's own contact or via stack sits in series with its leg: each net's `cut_landings[]` lists the landings left out with the deck's per-cut ohms (`null` where it curates none), `unlisted_cut_count` counts the net's other cuts, and `--resistance-graph` prices the landings between conductor roles it models into its terminal-pair matrix (issue #10571). The total is distributed as a star across that net's device terminals (issue #592) -- not a per-segment, distributed RC ladder, *unless* `--distributed-rc` names this net via `--critical-net` (issue #977, Epic #709 Phase 2b): then the net's terminals are ordered along their approximate physical spread and its total R/C is broken into a chain of per-segment resistors (segment length proportional to inter-terminal distance) with a ground capacitor at each terminal node (proportional to its adjacent segment length/2), instead of one star hub -- still an approximation (terminal position is a device-placement proxy, not true per-segment routing geometry), but a strictly finer-grained one than the single-hub star
+* - frequency: quasi-static -- one frequency-independent R and C per net; no skin effect, no distributed transmission-line behavior
+* - substrate tie: 1e+12 ohm to ground -- the substrate is capacitively floating in transient analysis (DC reference only); see --substrate-tie-ohms
+* 1 drawn capacitor ('cap_cmim') written as a fixed-value 'C' card (the deck's nominal area+perimeter value) -- PDK process corners (e.g. mimcap_ff/mimcap_ss) do not apply to it, so schematic-vs-extracted deltas at non-typical corners include a capacitor-corner term; pass --pdk to bind the PDK capacitor subcircuit instead. See docs/cli/extract.md's 'SPICE model binding' section.
+.GLOBAL vsubs
+
+* cell mim_under_route
+* pin MINUS
+* pin PLUS
+* pin ROUTE
+.SUBCKT mim_under_route MINUS PLUS ROUTE
+* device instance $1 r0 *1 25,25 cap_cmim
+C$1 MINUS__t0 PLUS__t0 3.758e-12
+* device instance MINUS_t0 r0 *1 0,0 
+RMINUS_t0 MINUS__t0 MINUS 0.2018
+* device instance MINUS r0 *1 0,0 
+CMINUS MINUS vsubs 1.4269161e-14
+* device instance PLUS_t0 r0 *1 0,0 
+RPLUS_t0 PLUS__t0 PLUS 0.0437
+* device instance PLUS r0 *1 0,0 
+CPLUS PLUS vsubs 2.2108131e-14
+* device instance ROUTE r0 *1 0,0 
+RROUTE ROUTE ROUTE__par 0.2089
+* device instance ROUTE r0 *1 0,0 
+CROUTE ROUTE__par vsubs 1.1255199e-14
+* device instance cc_MINUS_PLUS r0 *1 0,0 
+Ccc_MINUS_PLUS MINUS PLUS 1.28124e-16
+* device instance cc_MINUS_ROUTE r0 *1 0,0 
+Ccc_MINUS_ROUTE MINUS ROUTE__par 1.032576e-13
+* device instance vsubs_dctie r0 *1 0,0 
+Rvsubs_dctie vsubs 0 1e+12
+.ENDS mim_under_route
