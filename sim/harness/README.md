@@ -38,12 +38,9 @@ belong in a block-specific replacement or subclass.
 
 This core deliberately does not know:
 
-- **This PDK's device model section names**, beyond the assumption that a
-  `tt`/`ff`/`ss`/`fs`/`sf` sweep is the useful default (`corners.py`). Most
-  open PDKs' ngspice model libraries use exactly these section names for the
-  MOS family; if this PDK's do not, edit the `sections` tuples on
-  `corners.CORNERS`' built-in entries — that is the one PDK-specific edit
-  most blocks need before their first run.
+- **This PDK's device model section names** (`corners.py`). The built-in
+  corners hold SG13G2's (`mos_tt` ... `mos_sf`, with `cap_typ`); another PDK
+  edits the `sections` tuples on `corners.CORNERS`' entries.
 - **Block-specific corners.** A capacitor-dominated block (e.g. a SAR ADC's
   CDAC) or a resistor/BJT-dominated one (e.g. a bandgap) needs corners this
   core does not define. Call `corners.register_corner()` /

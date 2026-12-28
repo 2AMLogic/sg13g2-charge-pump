@@ -25,10 +25,9 @@ are PDK-specific), and *which* additional corners matter is block-specific
 resistor and BJT corners; plenty of blocks need only the five MOS corners
 as-is). Two ways to extend:
 
-1. Edit the ``sections`` tuple on the built-in :data:`CORNERS` entries if
-   this PDK's model library uses different section names than the
-   ``tt``/``ff``/``ss``/``fs``/``sf`` default (most open PDKs use exactly
-   these names; if not, this is the one edit new to this PDK).
+1. Edit the ``sections`` tuples on the built-in :data:`CORNERS` entries.
+   They currently hold SG13G2's names (``mos_tt`` ... ``mos_sf``, with
+   ``cap_typ``), one per :data:`FAMILIES` entry.
 2. Call :func:`register_corner` (and optionally :func:`register_corner_set`)
    to add block-specific corners on top -- see
    ``gf180-sar-adc/sim/harness/corners.py`` for a worked example that adds
@@ -48,8 +47,8 @@ DEFAULT_SUPPLY_TOLERANCE: float = 0.10  # +/-10 %
 DEFAULT_NOMINAL_SUPPLY_V: float = 3.3   # draft nominal supply (README target table)
 
 #: Device families in the order their ``.lib`` sections are included in the
-#: generated deck (see runner.compose_deck). The generic core sweeps only
-#: "mos" by default; a block adds families (and per-corner sections for them)
+#: generated deck (see runner.compose_deck). "mos" is what the corners sweep;
+#: "cap" is held typical. A block adds families (and per-corner sections for them)
 #: as it needs them.
 FAMILIES: tuple[str, ...] = ("mos", "cap")
 
