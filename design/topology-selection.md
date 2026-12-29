@@ -73,3 +73,22 @@ other pair is `OPEN`.
 The cross-coupled doubler with a clock rail limited to about 3.0 V. Consider
 isolated NMOS if a limit on gate-body or drain-source stress is ratified, after
 the startup forward bias is dealt with.
+
+## Shutdown, isolation and restart
+
+The #5 control assumes a live clock, a sink at VIN and enough time for its
+discharge switch to act. The shutdown circuit must also handle loss of any
+of those conditions. The following are design and verification requirements
+for the doubler. The fault-sequence fleet measurements are pending.
+
+- Handle a clock that stops in either phase with VIN still present. Bring both
+  drivers and flying nodes to a defined idle condition even if the next clock
+  edge never arrives. Check each switch during the transition and while held.
+- Provide a discharge path with a known sink, or isolate the charged output
+  from the pump and the input. Check both a grounded input and a disconnected
+  input that can be driven by stored charge. Include body-diode and well paths
+  when checking reverse current and terminal stress.
+- Qualify restart with charge still on the 2 nF output capacitor. Sequence the
+  clock rail and the switches against the actual VIN and output voltages.
+  Check the fastest input rise with the clocks initially disabled. Set any
+  discharge interval or slew limit from measured device margins once available.

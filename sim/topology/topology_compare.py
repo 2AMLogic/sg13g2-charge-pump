@@ -84,7 +84,7 @@ def point_id(candidate, vlim, corner):
     return f"{candidate}_vclk{vlim:.1f}_{process}_{temp}c_{vdd:.2f}v"
 
 
-def compose(pdk, candidate, vlim, corner):
+def compose(pdk, candidate, vlim, corner, *, sources=None, tran=TRAN):
     process, temp, vdd = corner
     root = f"$PDK_ROOT/{pdk.variant}"
     rel = lambda p: f"{root}/{Path(p).relative_to(pdk.path)}"
@@ -95,10 +95,10 @@ def compose(pdk, candidate, vlim, corner):
     if candidate == "iso_doubler":
         lines.append(f".lib {root}/libs.tech/ngspice/models/cornerDIO.lib dio_tt")
     lines += [f".temp {temp}", ".include plate_parasitics.spice", f".include {candidate}.spice"]
-    lines += stimulus(vdd, vlim, candidate)
+    lines += stimulus(vdd, vlim, candidate) if sources is None else sources
     _, nodes = plan(candidate)
     lines += [".control", *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files],
-              "set numdgt=7", "set noaskquit", TRAN,
+              "set numdgt=7", "set noaskquit", tran,
               *waveform.export_lines("wave.dat", nodes), ".endc", ".end", ""]
     return "\n".join(lines)
 
@@ -114,9 +114,16 @@ def build(work):
             for corner in CORNERS:
                 name = point_id(candidate, vlim, corner)
                 (work / f"{name}.cir").write_text(compose(pdk, candidate, vlim, corner))
-                decks.append({"id": name, "deck": f"{name}.cir", "outputs": ["wave.dat"],
-                              "inputs": ["plate_parasitics.spice", f"{candidate}.spice"],
-                              "timeout_s": 600})
+                decks.append(deck_unit(name, candidate))
+    write_request(work, pdk, decks)
+
+
+def deck_unit(name, candidate):
+    return {"id": name, "deck": f"{name}.cir", "outputs": ["wave.dat"],
+            "inputs": ["plate_parasitics.spice", f"{candidate}.spice"], "timeout_s": 600}
+
+
+def write_request(work, pdk, decks):
     request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
                "options": {"max_workers": 8, "ngspice_init": ["set num_threads=1"]},
                "batch": {"job_timeout_s": 3600}}

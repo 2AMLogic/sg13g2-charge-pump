@@ -30,3 +30,23 @@ sha256, the hashes of the inputs and every checker result, so it can be
 regenerated but not re-scored from the repository alone.
 
 `../harness/waveform.py` is the same file as in the branch for issue #8.
+
+## Doubler sequencing study (issue #19)
+
+On a batch submit host with the pinned PDK, use a fresh work directory.
+The request contains one deck for each of eight sequences at the five
+original corners and five finer-timestep repeats of the 2 ns VIN ramp.
+
+```sh
+python3 sim/topology/sequencing.py build <workdir>
+klt sim <workdir>/request.json -o <workdir>/out --wait-for-capacity 600 --report-out <workdir>/out/report.json
+python3 sim/topology/sequencing.py record <workdir>
+```
+
+The recorder compares the control to `20261229-074037-945ae83` within
+1 mV for the two output means and each device peak in each original window.
+It measures stress over the whole trace and separately from the event edge.
+The 0.3 V forward-junction screen is exploratory. Signed terminal voltages
+are interpolated linearly between solver samples to estimate total time
+above a threshold. The record marks a lower limit when the final sample
+still exceeds it. Missing or unverifiable units appear as `UNSCORED`.
