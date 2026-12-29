@@ -4,6 +4,10 @@
     klt sim <workdir>/request.json -o <workdir>/out --wait-for-capacity 600 --report-out <workdir>/out/report.json
     python3 sim/clock/clock_bench.py record <workdir> [note]
 
+``build <workdir> tt_27c_3.30v`` builds one corner only (both variants), which
+may run with ``klt sim --backend local``. The record then says how many of the
+45 corners it covers.
+
 The circuit under test is ``design/clock/clock.spice`` driving
 ``design/candidates/doubler.spice`` open loop. Ideal, and named as such in the
 record: the clock rail (a soft-started min(VIN, 3.0 V) source), the EN signal,
@@ -116,7 +120,7 @@ def compose(pdk, variant, corner):
     return "\n".join(lines)
 
 
-def build(work):
+def build(work, only=None):
     pdk = find_pdk()
     work.mkdir(parents=True, exist_ok=True)
     decks = []
@@ -124,7 +128,7 @@ def build(work):
         files = included(variant)
         for name, text in files.items():
             (work / name).write_text(text)
-        for corner in CORNERS:
+        for corner in corners(only):
             name = point_id(variant, corner)
             (work / f"{name}.cir").write_text(compose(pdk, variant, corner))
             decks.append({"id": name, "deck": f"{name}.cir", "outputs": ["wave.dat"],
@@ -134,6 +138,14 @@ def build(work):
                "batch": {"job_timeout_s": 3600}}
     (work / "request.json").write_text(json.dumps(request, indent=1))
     print(f"{len(decks)} decks in {work}")
+
+
+def corners(only=None):
+    """The grid, or the one corner named like ``tt_27c_3.30v``."""
+    chosen = [c for c in CORNERS if only is None or point_id("x", c) == f"x_{only}"]
+    if not chosen:
+        raise ValueError(f"no corner {only!r}")
+    return chosen
 
 
 # -- measurements ------------------------------------------------------------
@@ -268,6 +280,8 @@ def record(work, note=None):
         for corner in CORNERS:
             name = point_id(variant, corner)
             point = {"id": name, "variant": variant, "process": corner[0], "temp_c": corner[1], "vin": corner[2]}
+            if name not in units:
+                continue
             deck = work / f"{name}.cir"
             if deck.read_text() != compose(pdk, variant, corner):
                 raise SystemExit(f"{deck.name} is not the deck this script builds: rebuild and rerun")
@@ -377,6 +391,9 @@ def render(meta):
         "only (`OFF_TEMPERATURE` elsewhere).", "",
     ]
     problem = topo.pdk_problem(meta["environment"])
+    covered = len({(p["process"], p["temp_c"], p["vin"]) for p in points})
+    if covered < len(CORNERS):
+        lines += [f"**Partial run: {covered} of {len(CORNERS)} corners. Nothing here holds \"at every corner\".**", ""]
     lines += ["## Extremes", ""]
     if problem:
         lines.append(f"**No conclusion is drawn from this run: {problem}.**")
