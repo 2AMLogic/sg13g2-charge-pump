@@ -1,0 +1,15 @@
+* Candidate B: candidate A with the NMOS switches in an isolated p-well (pw)
+* tied to vin, inside a buried n-well (nw) also tied to vin. isolbox adds the
+* well junctions (isosub-nwell, substrate-nwell); its 100 x 100 um outline is an
+* assumption, not a layout.
+XC1 a clk cap_cmim w=50u l=50u m=100
+XP1 a clk 0 mim_plate_par m=100
+XC2 b clkb cap_cmim w=50u l=50u m=100
+XP2 b clkb 0 mim_plate_par m=100
+Rpw vin pw 1
+Rnw vin nw 1
+Xiso pw nw 0 isolbox w=100u l=100u
+XMN1 vin b a pw sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMN2 vin a b pw sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMP1 a b out out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
+XMP2 b a out out sg13_hv_pmos w=10u l=0.5u ng=1 m=250

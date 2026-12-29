@@ -1,0 +1,15 @@
+* Candidate C: candidate A with every switch made of two devices in series.
+* The second NMOS has its gate on an ideal bias vcn = vin + clock amplitude;
+* the second PMOS has its gate on vin. Same W per device as candidate A.
+XC1 a clk cap_cmim w=50u l=50u m=100
+XP1 a clk 0 mim_plate_par m=100
+XC2 b clkb cap_cmim w=50u l=50u m=100
+XP2 b clkb 0 mim_plate_par m=100
+XMN1 vin b n1 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMNC1 n1 vcn a 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMN2 vin a n2 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMNC2 n2 vcn b 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMP1 p1 b out out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
+XMPC1 a vin p1 out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
+XMP2 p2 a out out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
+XMPC2 b vin p2 out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
