@@ -22,11 +22,13 @@ re-derive it.
 | `corners.py` | The classic five MOS process corners (`tt`/`ff`/`ss`/`fs`/`sf`) as the default corner set, plus the PVT-grid arithmetic (`Corner`, `PvtPoint`, `build_grid`, `supply_points`, `resolve_corners`) and the `sabotage()` negative control. |
 | `toolchain.py` | Toolchain pin/drift checking against `sim/toolchain.json` (PDK version, ngspice floor, Python floor). Fully generic already — no block-specific content. |
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
-| `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `run_point()` / `run_grid()` execute it and parse measurements. |
+| `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections (`compose_circuit()` is everything ahead of the control block; `extra_control` appends block-layer commands after the measurements). `run_point()` / `run_grid()` execute it and parse measurements, and run the block's device-stress check (below). |
+| `waveform.py` | Saving transient node voltages out of a batch run and reading them back: the `tran` statement's planned stop time, the control lines that `wrdata` the time vector and given nodes at the solver's own timesteps, and the reader. Generic; nothing resamples or interpolates. |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
-| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. Whether the bundle is committed with the record or stays local is the repo's call, read from `sim/evidence.json`: a repo on a PDK whose terms forbid publishing it keeps simulator output out of the commit and the record carries none of it (see "Where a run writes"). |
+| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, the record status (which follows the device-stress verdict too), and an append-only Markdown writer. Whether the bundle is committed with the record or stays local is the repo's call, read from `sim/evidence.json`: a repo on a PDK whose terms forbid publishing it keeps simulator output out of the commit and the record carries none of it (see "Where a run writes"). |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
 | `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
+| `soa.py`, `stress.py` | Block layer: the SG13G2 terminal-pair stress checker and its wiring into a run (see "Block layer" below). |
 
 Every module's docstring opens with a `GENERIC CORE` paragraph (what it is
 safe to use unmodified) and, where one exists, an `EXTENSION POINT`
@@ -75,14 +77,18 @@ supply) identity rather than rounded artifact names. Missing, duplicate and
 unexpected results, or an empty grid, give `status: "error"` (never `pass`)
 with counts and samples under `record["reconciliation"]`; raw results,
 error records and completed-point statistics are still recorded. Result
-order does not matter.
+order does not matter. Beyond that the status is `fail` with any limit
+violation or device-stress `FAIL`, `incomplete` when the stress check scored
+the run but cannot conclude (`OPEN` rows — never `pass`), `characterized`
+for a measurement-only record, else `pass`.
 
 `run` applies the same reconciliation to its exit code. A recorded run
 exits 0 only when its record's status is `pass` or `characterized`, so the
 exit code and the record verdict always agree. A `--no-write` run, which
-saves no record, also requires complete reconciliation, all points ok and
-every limit met. A mismatch prints its problems and sample identities to
-stderr and exits 1. A recorded run still writes its error record first.
+saves no record, also requires complete reconciliation, all points ok, every
+limit met and no stress `FAIL` or `INCOMPLETE`. A mismatch prints its
+problems and sample identities to stderr and exits 1. A recorded run still
+writes its error record first.
 
 ## Configuration this core reads (block-authored, not shipped here)
 
@@ -276,7 +282,7 @@ nearest existing ids). Blank means no supersession; `--no-write` and
 | Output | Location |
 |---|---|
 | Recorded run's record, netlist snapshot | `sim/<slug>/records/`, `sim/<slug>/netlist-snapshots/` (append-only) |
-| Recorded run's per-point logs and retained decks | `sim/<slug>/corners/<record-id>/` (the evidence bundle; `INCOMPLETE` until the record is written; committed on an open PDK, local on a PDK whose terms forbid publishing it — see below) |
+| Recorded run's per-point logs, retained decks and stress waveforms (`<corner-id>.wave`, when the testbench has a `tran`) | `sim/<slug>/corners/<record-id>/` (the evidence bundle; `INCOMPLETE` until the record is written; committed on an open PDK, local on a PDK whose terms forbid publishing it — see below) |
 | Frozen inputs of a recorded run (exact `tb.json` and netlist fragment bytes) | `sim/<slug>/corners/<record-id>/frozen/` (read-only where the platform allows; committed in both modes) |
 | Frozen inputs of a `--no-write` / `--sabotage` run and of `selftest` | `frozen/` inside that invocation's scratch workspace (nothing permanent) |
 | Executed decks and simulator scratch (`run`) | `<parent>/run-<UTC>-<random>/`, parent = `--workdir` or `sim/<slug>/_build/` |
@@ -348,6 +354,40 @@ sampled transient, against `soa_limits.json`. It is block-specific, not part
 of the generic core. The module docstring gives the usage, the verdicts and
 what it refuses.
 
+`stress.py` wires it into every harness run whose testbench has a `tran`
+analysis. Before the deck is composed, the checker's inventory is built from
+the deck's own circuit text (`runner.compose_circuit(..., inventory=True)`:
+the lines ngspice reads, with the fragment inlined and the PDK model
+libraries left out), so a device or parameter the harness adds outside the
+fragment is checked too. The deck then ends its control block with two
+commands (`waveform.export_lines`) that write the time vector and the
+voltage of every node in `soa.nodes(inventory)` — hierarchical ones included
+— to `<corner-id>.wave`, at the solver's own timesteps (`wrdata`; nothing is
+resampled or interpolated, so an excursion between two timesteps is not
+seen). After ngspice finishes, the file is read back and scored with the
+point's corner, temperature and the `tran` statement's planned stop time.
+
+How that lands on the point and the record:
+
+| Point | `PointResult.status` | `PointResult.soa` | Record status |
+|---|---|---|---|
+| scored, every check `PASS` | `ok` | `verdict: PASS` | may be `pass` |
+| scored, nothing over a bound but `OPEN` / `OFF_TEMPERATURE` rows | `ok` | `verdict: INCOMPLETE` | `incomplete` |
+| scored, a check over a bound (or a short gate) | `ok` | `verdict: FAIL` | `fail` |
+| simulation failed, timed out, waveform missing / unreadable / truncated, deck the checker refuses, two `tran` statements | `failed` | `verdict: UNSCORED`, `reason` | `error` |
+| testbench has no `tran` analysis | `ok` | `verdict: UNSCORED`, `reason: no tran analysis` | unaffected; the record's SOA section says so |
+
+An unscored point is never dropped or counted as clean: it is `failed` with
+`message` starting `SOA unscored:` and the reason, and its measurements and
+raw log stay available for diagnosis. The record carries the verdict and
+every per-check result in a `## Device stress (SOA)` section and names the
+`.wave` file beside the log and deck; `run` prints each `FAIL` check on
+stderr and exits 1 for `incomplete` as it does for `fail` and `error`.
+Whether the stimulus covers startup and shutdown is the testbench's own
+statement (`evidence.extra` / `evidence.notes` in `tb.json`, rendered under
+Evidence); the checker enforces only that the waveform starts at 0 s and
+reaches the planned stop time.
+
 What the table holds today:
 
 | Device | Check | Bound | Stated for | Source |
@@ -365,12 +405,15 @@ So no deck with a transistor can report `PASS` yet: its best verdict is
 `INCOMPLETE`. A gate-source peak within its bound at a temperature other than
 the stated one is `OFF_TEMPERATURE`, not a pass.
 
-The checker is not yet wired to ngspice: it takes waveforms from the caller.
-Device types it does not list (HBTs, varicap, Schottky, ESD cells, RF MIM,
-taps, `cparasitic`) are errors; add a table row and an entry in `soa.DEVICES`
-before using one.
+Device types the checker does not list (HBTs, varicap, Schottky, ESD cells,
+RF MIM, taps, `cparasitic`) are errors: a deck using one is refused by the
+inventory and every one of its points is `failed`. Add a table row and an
+entry in `soa.DEVICES` before using one.
 
-Tests need neither a PDK nor ngspice: `python -m pytest sim/tests`.
+Tests need neither a PDK nor ngspice: `python -m pytest sim/tests`. The live
+checks are the recorded runs under `sim/soa_planted/` (a planted over-bound
+gate, reported `FAIL`) and `sim/soa_control/` (the same circuit in bounds,
+`INCOMPLETE`).
 
 ## Why extend in place rather than fork this package per block
 

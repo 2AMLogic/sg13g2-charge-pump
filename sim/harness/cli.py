@@ -8,7 +8,10 @@ this file:
               the manifest's ``corners``, else corners.DEFAULT_CORNER_SET),
               resolve the PDK, check toolchain pins, build the PVT grid, run
               it, and (unless --no-write) write an append-only Markdown
-              record. Selection is validated before anything is written, and
+              record. A testbench with a tran analysis is stress-checked on
+              every point (harness/stress.py): the record carries the verdict,
+              and a FAIL or INCOMPLETE verdict exits 1 like a limit failure.
+              Selection is validated before anything is written, and
               a recorded run that is a subset of the mandated PVT matrix is
               refused unless --subset-reason gives a nonblank reason. A
               recorded run first reserves its record id by creating
@@ -94,6 +97,8 @@ from .report import (
     write_record,
 )
 from .runner import NgspiceMissing, absolute_path, ngspice_version, run_grid
+from . import soa
+from .stress import UNSCORED
 from .testbench import discover, freeze, load
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -388,12 +393,14 @@ def _simulate_and_record(
         # (report.analyze_results) drives the diagnostics directly.
         analysis = analyze_results(tb, points, results)
         _print_diagnostics(
-            analysis["n_ok"], len(results), analysis["failures"], analysis["reconciliation"]
+            analysis["n_ok"], len(results), analysis["failures"], analysis["reconciliation"],
+            analysis["soa"], [r.as_dict() for r in results],
         )
         print("--no-write (or --sabotage): nothing recorded")
         print(f"decks and logs: {workdir}")
         ok = (analysis["reconciliation"]["complete"] and not analysis["failures"]
-              and analysis["n_ok"] == len(results))
+              and analysis["n_ok"] == len(results)
+              and analysis["soa"] not in (soa.FAIL, soa.INCOMPLETE))
         return 0 if ok else 1
 
     wall_seconds = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
@@ -409,6 +416,7 @@ def _simulate_and_record(
     _print_diagnostics(
         record["grid"]["points_ok"], len(results),
         record["checks"]["failures"], record["reconciliation"],
+        record["soa"]["verdict"], record["points"],
     )
     try:
         write_netlist_snapshot(tb, tb.experiment_dir, record_id)
@@ -422,17 +430,32 @@ def _simulate_and_record(
     return 0 if record["status"] in PASSING_STATUSES else 1
 
 
-#: Record verdicts a recorded `run` exits 0 for (``error`` / ``fail`` exit 1).
+#: Record verdicts a recorded `run` exits 0 for (``error`` / ``fail`` /
+#: ``incomplete`` exit 1). A stress ``INCOMPLETE`` is not a pass, so it is
+#: not here.
 PASSING_STATUSES = frozenset({"pass", "characterized"})
 
 
-def _print_diagnostics(n_ok: int, n_results: int, failures, reconciliation: dict) -> None:
+def _print_diagnostics(n_ok: int, n_results: int, failures, reconciliation: dict,
+                       stress_verdict: str | None = None, points: list[dict] | None = None) -> None:
     """A run's terminal diagnostics, printed from one shared analysis: a
     disposable run from its own report.analyze_results call, a recorded run
-    from the record that analysis already produced."""
+    from the record that analysis already produced. The device-stress
+    verdict is printed for every point that carries one, and each ``FAIL``
+    check goes to stderr beside the limit failures."""
     print(f"{n_ok}/{n_results} points ok")
     for failure in failures:
         print(f"FAIL: {describe_failure(failure)}", file=sys.stderr)
+    if stress_verdict is not None:
+        print(f"SOA: {stress_verdict}")
+        for point in points or []:
+            stress = point.get("soa") or {}
+            for result in stress.get("results", []):
+                if result["status"] == soa.FAIL:
+                    print(f"FAIL: SOA {point.get('corner_id')}: {soa.format_result(soa.Result(**result))}",
+                          file=sys.stderr)
+            if stress.get("verdict") == UNSCORED and point.get("status") != "ok":
+                print(f"UNSCORED: SOA {point.get('corner_id')}: {stress['reason']}", file=sys.stderr)
     _print_reconciliation(reconciliation)
 
 

@@ -15,6 +15,10 @@ Use::
                        temp_c=27.0, stop_time_s=10e-6)
     print(report.format())
 
+:mod:`stress` does this for a harness run: it builds the inventory from the
+deck ngspice simulated, has the deck save ``soa.nodes(inv)`` over the
+transient, and scores what comes back.
+
 Verdicts
 --------
 Each (device, check) is one :class:`Result`:
@@ -408,17 +412,27 @@ class Report:
         return {"verdict": self.verdict, "ok": self.ok, "corner": self.corner, "temp_c": self.temp_c,
                 "results": [asdict(result) for result in self.results]}
 
+    @classmethod
+    def from_dict(cls, data: Mapping) -> "Report":
+        """Rebuild a report :meth:`as_dict` serialised."""
+        return cls(data["corner"], data["temp_c"], tuple(Result(**row) for row in data["results"]))
+
     def format(self) -> str:
         counts = ", ".join(f"{sum(r.status == s for r in self.results)} {s}"
                            for s in (FAIL, OPEN, OFF_TEMPERATURE, PASS))
         lines = [f"SOA: {self.verdict} at corner {self.corner}, {self.temp_c:g} C ({counts})"]
-        for r in self.results:
-            bound = r.bound_v if r.bound_v == OPEN else f"{r.bound_v:g} V @ {r.bound_temp_c:g} C"
-            line = (f"  {r.status:<15} {r.device} ({r.model}) {r.check} "
-                    f"[{r.terminals[0]}-{r.terminals[1]}: {r.nets[0]}, {r.nets[1]}] "
-                    f"peak {r.peak_v:.3f} V at {r.time_s:.6g} s, corner {r.corner}, bound {bound}")
-            lines.append(line + (f" -- {r.note}" if r.note and r.status != OPEN else ""))
+        lines += [f"  {format_result(result)}" for result in self.results]
         return "\n".join(lines)
+
+
+def format_result(r: Result) -> str:
+    """One check's line: status, device, check, terminals and nets, peak and
+    when, corner, and the bound (or ``OPEN``)."""
+    bound = r.bound_v if r.bound_v == OPEN else f"{r.bound_v:g} V @ {r.bound_temp_c:g} C"
+    line = (f"{r.status:<15} {r.device} ({r.model}) {r.check} "
+            f"[{r.terminals[0]}-{r.terminals[1]}: {r.nets[0]}, {r.nets[1]}] "
+            f"peak {r.peak_v:.3f} V at {r.time_s:.6g} s, corner {r.corner}, bound {bound}")
+    return line + (f" -- {r.note}" if r.note and r.status != OPEN else "")
 
 
 def _samples(name: str, values: Sequence, length: int) -> list[float]:

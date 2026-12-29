@@ -35,6 +35,13 @@ before calling :func:`render_markdown`, or fork that one function -- the
 minting/summary/check machinery above it stays shared. The record dict is
 already free of simulator output under ``"local"``, so a forked renderer
 cannot put it back.
+
+BLOCK LAYER -- device stress. The block's stress checker (:mod:`soa`,
+wired by :mod:`stress`) reports on every point of a transient testbench;
+:func:`build_record` carries the points' verdicts as ``record["soa"]`` and
+lets them set the status (``fail`` on ``FAIL``, ``incomplete`` -- never
+``pass`` -- on ``INCOMPLETE``), and :func:`render_soa` renders each point's
+report into the record's ``Device stress (SOA)`` section.
 """
 
 from __future__ import annotations
@@ -57,7 +64,9 @@ from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
 from .evidence import BaseExtensions
 from .pdk import Pdk
 from .runner import PointResult
+from . import soa
 from .strict_json import no_duplicate_keys
+from .stress import UNSCORED, overall as soa_overall
 from .testbench import AXES, Testbench
 
 #: Subdirectories of ``sim/<experiment-slug>/`` this module writes into.
@@ -658,6 +667,12 @@ def matrix_conformance(tb: Testbench, points) -> dict:
     return {"full": not missing, "missing": missing, "coverage": coverage}
 
 
+def soa_verdict(results: list[PointResult]) -> str:
+    """The run's device-stress verdict from its points' reports
+    (:func:`stress.overall`); ``UNSCORED` when no result carries one."""
+    return soa_overall([r.soa["verdict"] for r in results if r.soa])
+
+
 def analyze_results(
     tb: Testbench,
     points,
@@ -666,7 +681,8 @@ def analyze_results(
 ) -> dict:
     """The one result analysis behind both a run's terminal diagnostics and
     its saved record: summary, per-axis sensitivity, limit-check failures
-    and grid reconciliation, plus the ok-point count.
+    and grid reconciliation, the ok-point count, and the device-stress
+    verdict of the points' reports.
 
     ``build_record`` runs exactly this; a caller printing diagnostics calls
     it directly (disposable run) or reads the failures and reconciliation
@@ -688,6 +704,7 @@ def analyze_results(
         "failures": failures,
         "reconciliation": reconciliation,
         "n_ok": sum(1 for r in results if r.status == "ok"),
+        "soa": soa_verdict(results),
     }
 
 
@@ -724,6 +741,12 @@ def build_record(
     message can be a simulator diagnostic verbatim, a block may replace
     :func:`render_markdown`, and the committed text is whatever that renderer
     is handed. The point keeps its ``status``, measurements and file names.
+
+    The status follows the points, the limit checks and the device-stress
+    verdict in that order: an unscored or incomplete grid is ``error``; a
+    limit failure or a stress ``FAIL`` is ``fail``; a stress ``INCOMPLETE``
+    is ``incomplete``, never ``pass``; only a run whose every stress check
+    passed (or that had none to make) can be ``pass``.
     """
     if raw_evidence not in RAW_EVIDENCE_MODES:
         raise ValueError(
@@ -732,12 +755,15 @@ def build_record(
     analysis = analyze_results(tb, points, results, allow_unswept_axes=allow_unswept_axes)
     failures = analysis["failures"]
     n_ok = analysis["n_ok"]
+    stress_verdict = analysis["soa"]
     extensions = extensions if extensions is not None else tb.evidence
 
     if not analysis["reconciliation"]["complete"] or n_ok != len(results):
         status = "error"
-    elif failures:
+    elif failures or stress_verdict == soa.FAIL:
         status = "fail"
+    elif stress_verdict == soa.INCOMPLETE:
+        status = "incomplete"
     elif extensions.is_characterization:
         # Measured values with provenance, not a verified specification.
         status = "characterized"
@@ -785,6 +811,7 @@ def build_record(
         "reconciliation": analysis["reconciliation"],
         "measure": dict(tb.measure),
         "checks": {"spec": tb.checks, "passed": not failures, "failures": failures},
+        "soa": {"verdict": stress_verdict},
         "summary": analysis["summary"],
         "sensitivity": analysis["sensitivity"],
         "evidence_dir": (
@@ -815,6 +842,48 @@ def describe_failure(failure: dict) -> str:
         f"{failure['measurement']} {failure['kind']}{where}="
         f"{_fmt(failure['limit'])} (got {_fmt(failure['value'])})"
     )
+
+
+#: Record status a device-stress ``INCOMPLETE`` yields; the run completed
+#: and nothing was violated, but the checker cannot conclude, so it is not a
+#: pass (see build_record).
+INCOMPLETE_STATUS = "incomplete"
+
+
+def _soa_status_counts(points: list[dict]) -> dict:
+    """How many stress results of each status a record's points carry."""
+    counts: dict = {}
+    for point in points:
+        for result in (point.get("soa") or {}).get("results", []):
+            counts[result["status"]] = counts.get(result["status"], 0) + 1
+    return counts
+
+
+def render_soa(points: list[dict], local_raw: bool = False) -> list[str]:
+    """The record's device-stress section, one line per point and then each
+    point's per-check results (``soa.Report.format``). An unscored point
+    says why; no verdict is invented for it."""
+    lines = []
+    for point in points:
+        stress = point.get("soa")
+        if not stress:
+            continue
+        corner_id = point.get("corner_id", "?")
+        if stress["verdict"] == UNSCORED:
+            lines.append(f"- `{corner_id}` ({point['status']}): **UNSCORED** -- {stress['reason']}")
+            continue
+        head = (f"- `{corner_id}` ({point['status']}): "
+                f"{stress['samples']} samples at the solver's own timesteps to the planned stop "
+                f"{_fmt(stress.get('stop_time_s'))} s")
+        if point.get("wave"):
+            where = "wave (local only, not committed)" if local_raw else f"wave `{point['wave']}`"
+            head += f"; {where}"
+        lines.append(head)
+        if stress.get("results"):
+            lines += [f"  {line}" for line in soa.Report.from_dict(stress).format().splitlines()]
+        else:
+            lines.append(f"  SOA: {stress['verdict']}")
+    return lines
 
 
 class RecordExists(RuntimeError):
@@ -980,18 +1049,47 @@ def render_markdown(record: dict) -> str:
             "**CHARACTERIZED** — all simulation points completed; values are measured "
             "characterization, not verification of a specification (see Summary)."
         )
+    elif status == INCOMPLETE_STATUS:
+        counts = _soa_status_counts(record.get("points", []))
+        open_counts = ", ".join(f"{counts[s]} {s}" for s in (soa.OPEN, soa.OFF_TEMPERATURE) if counts.get(s))
+        lines.append(
+            "**INCOMPLETE** — all simulation points completed and no limit was violated, "
+            "but the device stress check cannot conclude: " + open_counts
+            + " check(s) have no published bound to pass against (see Device stress (SOA)). "
+            "No pass is claimed."
+        )
     elif status == "pass":
         lines.append("**PASS** — all spec checks satisfied.")
     else:
         lines.append("**FAIL**")
         for failure in failures:
             lines.append(f"- {describe_failure(failure)}")
+        if (record.get("soa") or {}).get("verdict") == soa.FAIL:
+            over = sum(r["status"] == soa.FAIL
+                       for p in record.get("points", []) for r in (p.get("soa") or {}).get("results", []))
+            lines.append(f"- device stress (SOA): {over} check(s) over a bound; see Device stress (SOA)")
+
+    if record.get("soa") is not None:
+        lines += ["", "## Device stress (SOA)"]
+        verdict = (record["soa"] or {}).get("verdict", UNSCORED)
+        if verdict == UNSCORED:
+            lines.append("**UNSCORED** — no transient was scored, so no terminal pair was "
+                         "checked. Each point below says why; no stress verdict is claimed.")
+        else:
+            lines.append(
+                f"**{verdict}** — every terminal pair of every PDK device in the deck over the saved "
+                "transient, against `sim/harness/soa_limits.json`. Peaks are taken at the solver's "
+                "own timesteps; an excursion between two of them is not seen. Whether the stimulus "
+                "covers startup and shutdown is the testbench's statement (see Evidence), not "
+                "something the checker reads from the netlist."
+            )
+        lines += render_soa(record.get("points", []), local_raw)
 
     if record.get("evidence_dir"):
         lines += ["", "## Raw evidence"]
         if local_raw:
             lines += [
-                "Per-point raw simulator logs and composed decks are **local only,",
+                "Per-point raw simulator logs, composed decks and waveforms are **local only,",
                 "not committed**: a simulator log is the transcript of a deck that",
                 "includes the PDK's model files, and a composed deck includes them by",
                 "name. They stay on the machine that ran this record, relative to",
@@ -1003,13 +1101,15 @@ def render_markdown(record: dict) -> str:
             ]
         else:
             lines += [
-                f"Per-point raw simulator logs and composed decks, relative to "
+                f"Per-point raw simulator logs, composed decks and waveforms, relative to "
                 f"`sim/{record['experiment']}/`: `{record['evidence_dir']}/`",
                 "",
             ]
         for point in record.get("points", []):
             line = (f"- `{point['corner_id']}` {point['status']}: "
                     f"log `{point['log']}`, deck `{point['deck']}`")
+            if point.get("wave"):
+                line += f", wave `{point['wave']}`"
             if point.get("message") and not local_raw:
                 line += f" — {point['message']}"
             lines.append(line)
