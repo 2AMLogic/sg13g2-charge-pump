@@ -176,13 +176,21 @@ def verify_unit(unit, work, candidate, wave):
 
     The deck names the fragments by filename, so the deck hash alone does not
     tell a rebuilt work directory from the run that left its outputs there.
+    The worker's hashes are in the ``unit.json`` beside its outputs.
     """
-    expected = {p.name: sha(p) for p in (PARASITICS, FRAGMENTS / f"{candidate}.spice")}
-    if unit["status"] != "pass" or unit.get("deck_sha256") != sha(work / f"{unit['id']}.cir"):
-        raise waveform.WaveformError(f"batch unit is {unit['status']} or ran another deck")
-    if unit.get("input_sha256") != expected:
+    if unit["status"] != "pass":
+        raise waveform.WaveformError(f"batch unit is {unit['status']}")
+    try:
+        done = json.loads((wave.parent / "unit.json").read_text())
+        ran, wrote = done["key"], done["output_sha256"]["wave.dat"]
+        deck, inputs = ran["deck_sha256"], ran["inputs"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise waveform.WaveformError(f"no readable unit.json hashes: {type(exc).__name__}") from exc
+    if not deck == unit.get("deck_sha256") == sha(work / f"{unit['id']}.cir"):
+        raise waveform.WaveformError("batch unit ran another deck")
+    if inputs != {p.name: sha(p) for p in (PARASITICS, FRAGMENTS / f"{candidate}.spice")}:
         raise waveform.WaveformError("batch unit ran other included files than these sources")
-    if (unit.get("output_sha256") or {}).get("wave.dat") != sha(wave):
+    if wrote != sha(wave):
         raise waveform.WaveformError("waveform is not the file the batch unit wrote")
 
 

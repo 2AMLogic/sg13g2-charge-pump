@@ -13,8 +13,8 @@ python3 sim/topology/topology_compare.py record <workdir>
 ```
 
 `record` leaves a point `UNSCORED` unless the batch report shows the unit
-passed, ran this deck and these included fragments, and wrote the `wave.dat`
-being scored. It states no output conclusion unless the client PDK is the
+passed and the worker's `<id>/unit.json` shows it ran this deck and these
+included fragments, and wrote the `wave.dat` being scored. It states no output conclusion unless the client PDK is the
 pinned one ([`../toolchain.json`](../toolchain.json)) and the worker's PDK
 stamp comparison is `match`.
 

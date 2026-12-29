@@ -1,5 +1,6 @@
 """The topology comparison's decks and scoring (no PDK, no ngspice)."""
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -63,35 +64,49 @@ def test_score_point_refuses_a_truncated_run(tmp_path):
 
 
 def fake_unit(tmp_path):
-    """A work directory, its waveform and the unit entry a worker reports."""
+    """A work directory, its waveform, the report's unit entry and the worker's unit.json."""
     (tmp_path / "p.cir").write_text("deck\n")
     wave = tmp_path / "wave.dat"
     wave.write_text("0 0\n")
     sources = (run.PARASITICS, run.FRAGMENTS / "doubler.spice")
-    return wave, {"id": "p", "status": "pass", "deck_sha256": run.sha(tmp_path / "p.cir"),
-                  "input_sha256": {p.name: run.sha(p) for p in sources},
-                  "output_sha256": {"wave.dat": run.sha(wave)}}
+    unit = {"id": "p", "status": "pass", "deck_sha256": run.sha(tmp_path / "p.cir")}
+    done = {"key": {"deck_sha256": unit["deck_sha256"], "inputs": {p.name: run.sha(p) for p in sources}},
+            "output_sha256": {"wave.dat": run.sha(wave)}}
+    return wave, unit, done
 
 
-def test_verify_unit_accepts_the_bytes_the_worker_ran_and_wrote(tmp_path):
-    wave, unit = fake_unit(tmp_path)
+def verify(tmp_path, wave, unit, done):
+    (tmp_path / "unit.json").write_text(json.dumps(done))
     run.verify_unit(unit, tmp_path, "doubler", wave)
 
 
-@pytest.mark.parametrize("key,name", [("input_sha256", "doubler.spice"),
-                                      ("input_sha256", "plate_parasitics.spice"),
-                                      ("output_sha256", "wave.dat")])
-def test_verify_unit_refuses_stale_outputs(tmp_path, key, name):
-    wave, unit = fake_unit(tmp_path)
-    unit[key][name] = "0" * 64
+def test_verify_unit_accepts_the_bytes_the_worker_ran_and_wrote(tmp_path):
+    verify(tmp_path, *fake_unit(tmp_path))
+
+
+@pytest.mark.parametrize("path", [("key", "inputs", "doubler.spice"),
+                                  ("key", "inputs", "plate_parasitics.spice"),
+                                  ("key", "deck_sha256"), ("output_sha256", "wave.dat")])
+def test_verify_unit_refuses_stale_outputs(tmp_path, path):
+    wave, unit, done = fake_unit(tmp_path)
+    holder = done
+    for key in path[:-1]:
+        holder = holder[key]
+    holder[path[-1]] = "0" * 64
     with pytest.raises(waveform.WaveformError):
-        run.verify_unit(unit, tmp_path, "doubler", wave)
+        verify(tmp_path, wave, unit, done)
 
 
-@pytest.mark.parametrize("key", ["input_sha256", "output_sha256"])
+@pytest.mark.parametrize("key", ["key", "output_sha256"])
 def test_verify_unit_refuses_a_unit_without_hashes(tmp_path, key):
-    wave, unit = fake_unit(tmp_path)
-    del unit[key]
+    wave, unit, done = fake_unit(tmp_path)
+    del done[key]
+    with pytest.raises(waveform.WaveformError):
+        verify(tmp_path, wave, unit, done)
+
+
+def test_verify_unit_refuses_a_missing_unit_json(tmp_path):
+    wave, unit, _ = fake_unit(tmp_path)
     with pytest.raises(waveform.WaveformError):
         run.verify_unit(unit, tmp_path, "doubler", wave)
 
