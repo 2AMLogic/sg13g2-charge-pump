@@ -131,7 +131,7 @@ def build(work):
                           "inputs": list(files), "timeout_s": 1800})
     request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
                "options": {"max_workers": 8, "ngspice_init": ["set num_threads=1"]},
-               "batch": {"job_timeout_s": 7200}}
+               "batch": {"job_timeout_s": 3600}}
     (work / "request.json").write_text(json.dumps(request, indent=1))
     print(f"{len(decks)} decks in {work}")
 
