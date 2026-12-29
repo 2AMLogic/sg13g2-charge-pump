@@ -191,7 +191,7 @@ def _expand(path: str) -> Path:
     return Path(os.path.abspath(os.path.expandvars(os.path.expanduser(path))))
 
 
-def _load_config(sim_dir: Path) -> dict:
+def load_config(sim_dir: Path) -> dict:
     """Merge ``sim/pdk.json`` with ``sim/pdk.local.json`` (local wins)."""
     config: dict = {}
     for name in (CONFIG_FILENAME, LOCAL_CONFIG_FILENAME):
@@ -246,7 +246,7 @@ def _is_valid_variant_dir(path: Path, files: dict) -> bool:
 def find_pdk(sim_dir: Path | None = None) -> Pdk:
     """Locate a PDK install, or raise :class:`PdkNotFound` / :class:`PdkConfigError`."""
     sim_dir = sim_dir or SIM_DIR
-    config = _load_config(sim_dir)
+    config = load_config(sim_dir)
 
     name = _require_config(config, "name", sim_dir)
     files = _model_files(config, sim_dir)
