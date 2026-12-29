@@ -35,13 +35,13 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from collections.abc import Callable, Sequence
 
 from .corners import FAMILIES, PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
-from .stress import UNSCORED, Stress
+from .stress import UNSCORED, Stress, unscored
 from .testbench import (
     _reserved_param_message,
     Testbench,
@@ -364,6 +364,18 @@ def run_point(
     deck_path = workdir / f"{point.corner_id}.spice"
     log_path = log_dir / f"{point.corner_id}.log"
     wave_path = log_dir / f"{point.corner_id}.wave"
+    # Capture the fragment and the hook's output once, so that the checker's
+    # inventory and the deck ngspice reads cannot differ.
+    tb = replace(tb, netlist_bytes=tb.captured_netlist())
+    if tb.frozen_netlist is None:
+        snapshot = log_dir / f"{point.corner_id}.fragment.spice"
+        snapshot.write_bytes(tb.netlist_bytes)
+        tb = replace(tb, frozen_netlist=snapshot)
+    elif tb.frozen_netlist.read_bytes() != tb.netlist_bytes:
+        raise ValueError(f"{tb.name}: frozen netlist {tb.frozen_netlist} differs from the captured fragment")
+    if extra_subckts is not None:
+        hook_lines = list(extra_subckts(pdk))
+        extra_subckts = lambda _pdk: hook_lines
     circuit = compose_circuit(tb, pdk, point, extra_subckts, inventory=True)
     stress = Stress.plan(tb, point, wave_path, "\n".join(circuit))
     deck_text = compose_deck(
@@ -379,9 +391,13 @@ def run_point(
         "deck": kept_deck.name, "log": log_path.name,
         "deck_path": kept_deck, "log_path": log_path,
     }
-    wave_path.unlink(missing_ok=True)  # a stale file must never be scored
+    written = workdir / wave_path.name  # where ngspice (cwd) writes it
+    for stale in (written, wave_path):
+        stale.unlink(missing_ok=True)  # a stale file must never be scored
 
     def _wave() -> dict:
+        if written != wave_path and written.exists():
+            shutil.move(written, wave_path)
         return ({"wave": wave_path.name, "wave_path": wave_path} if wave_path.exists() else {})
 
     started = time.monotonic()
@@ -417,7 +433,7 @@ def run_point(
             seconds=elapsed,
             **refs,
             message=timed_out,
-            soa={"verdict": UNSCORED, "reason": f"simulation did not complete: {timed_out}"},
+            soa=unscored("simulation_incomplete", f"simulation did not complete: {timed_out}"),
         )
     elapsed = time.monotonic() - started
     log_path.write_text(output)
@@ -460,10 +476,14 @@ def run_point(
             seconds=elapsed,
             **refs, **_wave(),
             message=message,
-            soa={"verdict": UNSCORED, "reason": f"simulation did not complete: {message}"},
+            soa=unscored("simulation_incomplete", f"simulation did not complete: {message}"),
         )
 
+    wave = _wave()  # moves the file into place before it is read
     soa = stress.score()
+    if stress.applicable and soa["verdict"] == UNSCORED:
+        with log_path.open("a") as log:  # the reason's only copy in a local-only record
+            log.write(f"\nSOA unscored: {soa['reason']}\n")
     if stress.applicable and soa["verdict"] == UNSCORED:
         # The transient ran to the planner's satisfaction but cannot be
         # scored: that is a failed point, said plainly, never a clean one.
@@ -472,7 +492,7 @@ def run_point(
             status="failed",
             measurements=measurements,
             seconds=elapsed,
-            **refs, **_wave(),
+            **refs, **wave,
             message=f"SOA unscored: {soa['reason']}",
             soa=soa,
         )
@@ -481,7 +501,7 @@ def run_point(
         status="ok",
         measurements=measurements,
         seconds=elapsed,
-        **refs, **_wave(),
+        **refs, **wave,
         soa=soa,
     )
 

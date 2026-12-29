@@ -66,7 +66,7 @@ from .pdk import Pdk
 from .runner import PointResult
 from . import soa
 from .strict_json import no_duplicate_keys
-from .stress import UNSCORED, overall as soa_overall
+from .stress import CATEGORIES, UNSCORED, overall as soa_overall
 from .testbench import AXES, Testbench
 
 #: Subdirectories of ``sim/<experiment-slug>/`` this module writes into.
@@ -784,6 +784,13 @@ def build_record(
     if raw_evidence == RAW_EVIDENCE_LOCAL:
         for record in point_records:
             record.pop("message", None)
+            stress = record.get("soa") or {}
+            if stress.get("verdict") == UNSCORED:
+                category = stress.get("category")
+                reason = CATEGORIES.get(category, "not scored")
+                if category != "no_transient":
+                    reason += f"; detail in the local log `{record['log']}`"
+                record["soa"] = {**stress, "reason": reason}
 
     return {
         "record_id": record_id,

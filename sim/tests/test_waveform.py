@@ -19,8 +19,10 @@ def rows(times, *vectors):
 class TestTransient:
     def test_none_when_the_testbench_has_no_tran(self):
         assert waveform.transient(["op", "ac lin 1 1meg 1meg"]) is None
-        # ngspice's command abbreviations are not guessed at.
-        assert waveform.transient(["tr 1n 10u"]) is None
+
+    def test_an_unknown_command_is_not_taken_for_no_transient(self):
+        with pytest.raises(waveform.WaveformError, match="may run a transient"):
+            waveform.transient(["tr 1n 10u"])
 
     @pytest.mark.parametrize("statement, expected", [
         ("tran 1n 10u", (1e-9, 1e-5, 0.0)),
@@ -49,7 +51,7 @@ class TestExport:
         assert lines[1] == f"wrdata {tmp_path / 'tt.wave'} time v(ng) v(xn.gi)"
 
     def test_no_nodes_still_writes_the_time_vector(self, tmp_path):
-        assert waveform.export_lines("rel.wave", [])[1] == f"wrdata {waveform.os.path.abspath('rel.wave')} time"
+        assert waveform.export_lines("rel.wave", [])[1] == "wrdata rel.wave time"
 
     def test_a_path_wrdata_cannot_write_is_refused(self, tmp_path):
         with pytest.raises(waveform.WaveformError, match="whitespace"):
@@ -86,3 +88,16 @@ class TestRead:
     def test_a_missing_file_is_refused(self, tmp_path):
         with pytest.raises(waveform.WaveformError, match="cannot read waveform"):
             waveform.read(tmp_path / "absent", ["a"])
+
+
+def test_upper_case_exponent_and_suffix():
+    assert waveform.transient(["TRAN 10N 100N"]).tstop_s == pytest.approx(100e-9)
+    assert waveform.number("1E-6") == pytest.approx(1e-6)
+    assert waveform.number("2MEG") == pytest.approx(2e6)
+
+
+def test_exported_time_vector_must_match_its_scale(tmp_path):
+    path = tmp_path / "w"
+    path.write_text("0 20 0 3\n1e-7 20 1e-7 3\n")
+    with pytest.raises(waveform.WaveformError, match="disagrees"):
+        waveform.read(path, ["a"])

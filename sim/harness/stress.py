@@ -38,8 +38,20 @@ UNSCORED = "UNSCORED"
 _NO_TRANSIENT = "no tran analysis in this testbench: no transient was checked"
 
 
-def unscored(reason: str) -> dict:
-    return {"verdict": UNSCORED, "reason": reason}
+#: Why a point is unscored, as fixed text that is safe to publish: a record
+#: that keeps raw evidence local carries this instead of ``reason``, which can
+#: quote the simulator or the deck.
+CATEGORIES = {
+    "no_transient": _NO_TRANSIENT,
+    "ambiguous_transient": "the executed transient or its solver timesteps cannot be identified",
+    "deck_refused": "the checker refused the deck",
+    "waveform_unusable": "the waveforms are missing, unreadable or incomplete",
+    "simulation_incomplete": "simulation did not complete",
+}
+
+
+def unscored(category: str, reason: str | None = None) -> dict:
+    return {"verdict": UNSCORED, "category": category, "reason": reason or CATEGORIES[category]}
 
 
 @dataclass
@@ -55,6 +67,8 @@ class Stress:
     nodes: tuple[str, ...] = ()
     #: Why the point cannot be scored; ``None`` when it can be.
     problem: str | None = None
+    #: The :data:`CATEGORIES` key that goes with ``problem``.
+    category: str = ""
 
     @classmethod
     def plan(cls, tb, point: PvtPoint, wave_path: Path, circuit_text: str) -> "Stress":
@@ -64,11 +78,11 @@ class Stress:
         (``runner.compose_circuit(..., inventory=True)`` joined).
         """
         try:
-            tran = waveform.transient(tb.analyses)
+            tran = waveform.transient(tb.analyses, circuit_text)
         except waveform.WaveformError as exc:
-            return cls(point, wave_path, True, problem=str(exc))
+            return cls(point, wave_path, True, problem=str(exc), category="ambiguous_transient")
         if tran is None:
-            return cls(point, wave_path, False, problem=_NO_TRANSIENT)
+            return cls(point, wave_path, False, problem=_NO_TRANSIENT, category="no_transient")
         plan = cls(point, wave_path, True, stop_time_s=tran.tstop_s)
         try:
             # A deck that hides a device, or names one the checker cannot
@@ -77,21 +91,24 @@ class Stress:
             plan.nodes = soa.nodes(plan.devices)
         except soa.SoaError as exc:
             plan.problem = f"the checker refused the deck: {exc}"
+            plan.category = "deck_refused"
         return plan
 
     @property
     def export_lines(self) -> list[str]:
         """Control-block lines saving the waveforms; none when there is
-        nothing to save."""
+        nothing to save. ngspice writes the bare file name into its working
+        directory (``wrdata`` cannot quote a path); the caller moves it to
+        ``wave_path``."""
         if self.problem is not None:
             return []
-        return waveform.export_lines(self.wave_path, self.nodes)
+        return waveform.export_lines(self.wave_path.name, self.nodes)
 
     def score(self) -> dict:
         """The point's stress report: ``soa.Report.as_dict`` plus the planned
         stop time and sample count, or ``UNSCORED`` with the reason."""
         if self.problem is not None:
-            return unscored(self.problem)
+            return unscored(self.category, self.problem)
         try:
             time, voltages = waveform.read(self.wave_path, self.nodes)
             report = soa.score(
@@ -99,7 +116,7 @@ class Stress:
                 temp_c=self.point.temp_c, stop_time_s=self.stop_time_s,
             )
         except (soa.SoaError, waveform.WaveformError) as exc:
-            return unscored(f"{exc} ({self.wave_path.name})")
+            return unscored("waveform_unusable", f"{exc} ({self.wave_path.name})")
         return {
             "verdict": report.verdict, "corner": report.corner, "temp_c": report.temp_c,
             "stop_time_s": self.stop_time_s, "samples": len(time), "devices": len(self.devices),

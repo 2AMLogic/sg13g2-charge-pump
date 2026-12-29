@@ -94,7 +94,7 @@ def ngspice_stub(wave=None, *, exit_code=0, stderr=""):
         out = "".join(f"m_{name} = {peak:.10e}\n" for name in re.findall(r"^  let m_(\w+) =", deck, re.M))
         export = re.search(r"^  wrdata (\S+) (.*)$", deck, re.M)
         if export and wave is not None:
-            Path(export[1]).write_text(wave(peak, export[2]))
+            (Path(cwd) / export[1]).write_text(wave(peak, export[2]))
         return subprocess.CompletedProcess(argv, exit_code, out, stderr)
     return run
 
@@ -156,7 +156,7 @@ class TestPlan:
         plan, _ = bench.plan()
         assert plan.nodes == ("ng", "out", "xn.s")
         assert plan.stop_time_s == pytest.approx(100e-9) and plan.problem is None and plan.applicable
-        assert plan.export_lines == ["setplot tran1", f"wrdata {bench.workdir / 'w'} time v(ng) v(out) v(xn.s)"]
+        assert plan.export_lines == ["setplot tran1", "wrdata w time v(ng) v(out) v(xn.s)"]
 
     def test_inventory_is_built_from_the_deck_text_not_only_the_fragment(self, bench):
         plan, circuit = bench.plan()
@@ -170,7 +170,7 @@ class TestPlan:
         bench.run(pulse_wave)
         deck = (bench.workdir / "tt_27c_3.30v.spice").read_text()
         control = deck[deck.index(".control"):].splitlines()
-        assert control[-4:] == ["  setplot tran1", f"  wrdata {bench.workdir / 'tt_27c_3.30v.wave'} time v(ng) v(out) v(xn.s)",
+        assert control[-4:] == ["  setplot tran1", "  wrdata tt_27c_3.30v.wave time v(ng) v(out) v(xn.s)",
                                 ".endc", ".end"]
         assert control.index("  print m_v_gate") < control.index("  setplot tran1")
 
@@ -178,7 +178,7 @@ class TestPlan:
         bench.tb.analyses = ("op",)
         plan, _ = bench.plan()
         assert not plan.applicable and plan.export_lines == []
-        assert plan.score() == {"verdict": stress.UNSCORED,
+        assert plan.score() == {"verdict": stress.UNSCORED, "category": "no_transient",
                                 "reason": "no tran analysis in this testbench: no transient was checked"}
 
     def test_two_tran_statements_cannot_be_scored(self, bench):
@@ -271,6 +271,52 @@ def record_for(bench, results, **kw):
     return report.build_record(
         bench.tb, bench.pdk, points, results, "ngspice-46", SIM.parent, "20261229-000000-abcdef0",
         "2026-12-29T00:00:00+00:00", 1.0, evidence_dir=bench.exp / "corners" / "x", **kw)
+
+
+class TestReviewRegressions:
+    @pytest.mark.parametrize("overrides, fragment", [
+        ({"analyses": ["run"]}, FRAGMENT + ".tran 1n 100n\n"),
+        ({"analyses": ["run"]}, FRAGMENT),
+        ({"analyses": ["op"]}, FRAGMENT + ".TRAN 1n 100n\n"),
+        ({"analyses": ["tran 1n 100n", "run"]}, FRAGMENT),
+        ({"options": ["interp"]}, FRAGMENT),
+        ({}, FRAGMENT + ".option reltol=1e-3\n+ INTERP\n"),
+        ({"analyses": ["set interp", "tran 1n 100n"]}, FRAGMENT),
+    ])
+    def test_an_unidentifiable_or_interpolated_transient_fails(self, tmp_path, overrides, fragment):
+        b = Bench(tmp_path, manifest(**overrides), fragment)
+        try:
+            result = b.run(pulse_wave)
+        finally:
+            b.close()
+        assert result.status == "failed" and result.soa["category"] == "ambiguous_transient"
+
+    def test_hook_and_fragment_are_captured_once(self, bench):
+        values = iter(["1u", "0.3u"])
+        original = bench.tb.netlist.read_text()
+        bench.tb.netlist.write_text(original.replace("l={lg}", "l=0.3u"))
+        with mock.patch.object(runner.subprocess, "run", ngspice_stub(pulse_wave)):
+            runner.run_point(bench.tb, bench.pdk, bench.point, bench.workdir,
+                             extra_subckts=lambda pdk: [f".param hook={next(values)}"])
+        deck = (bench.workdir / "tt_27c_3.30v.spice").read_text()
+        assert ".param hook=1u" in deck
+        included = Path(re.findall(r'^\.include "(.*)"$', deck, re.M)[-1])
+        assert included.read_text() == original
+
+    def test_a_directory_with_a_space(self, bench):
+        bench.workdir = bench.workdir.parent / "work dir"
+        bundle = bench.workdir.parent / "log dir"
+        with mock.patch.object(runner.subprocess, "run", ngspice_stub(pulse_wave)):
+            result = runner.run_point(bench.tb, bench.pdk, bench.point, bench.workdir, log_dir=bundle)
+        assert result.status == "ok" and result.wave_path == bundle / "tt_27c_3.30v.wave"
+        assert result.wave_path.is_file()
+
+    def test_local_only_record_keeps_diagnostics_out(self, bench):
+        result = bench.run(pulse_wave, exit_code=1, stderr="Error: SECRET-MODEL-LINE")
+        assert "SECRET" in result.soa["reason"]
+        record = record_for(bench, [result], raw_evidence="local")
+        assert "SECRET" not in json.dumps(record) + report.render_markdown(record)
+        assert "simulation did not complete; detail in the local log" in record["points"][0]["soa"]["reason"]
 
 
 class TestRecord:
