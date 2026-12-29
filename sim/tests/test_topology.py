@@ -60,3 +60,52 @@ def test_score_point_refuses_a_truncated_run(tmp_path):
     write_wave(wave, nodes, grid(run.STOP_S / 2), {})
     with pytest.raises((soa.SoaError, waveform.WaveformError)):
         run.score_point(wave, devices, nodes, ("tt", 27, 3.3))
+
+
+def fake_unit(tmp_path):
+    """A work directory, its waveform and the unit entry a worker reports."""
+    (tmp_path / "p.cir").write_text("deck\n")
+    wave = tmp_path / "wave.dat"
+    wave.write_text("0 0\n")
+    sources = (run.PARASITICS, run.FRAGMENTS / "doubler.spice")
+    return wave, {"id": "p", "status": "pass", "deck_sha256": run.sha(tmp_path / "p.cir"),
+                  "input_sha256": {p.name: run.sha(p) for p in sources},
+                  "output_sha256": {"wave.dat": run.sha(wave)}}
+
+
+def test_verify_unit_accepts_the_bytes_the_worker_ran_and_wrote(tmp_path):
+    wave, unit = fake_unit(tmp_path)
+    run.verify_unit(unit, tmp_path, "doubler", wave)
+
+
+@pytest.mark.parametrize("key,name", [("input_sha256", "doubler.spice"),
+                                      ("input_sha256", "plate_parasitics.spice"),
+                                      ("output_sha256", "wave.dat")])
+def test_verify_unit_refuses_stale_outputs(tmp_path, key, name):
+    wave, unit = fake_unit(tmp_path)
+    unit[key][name] = "0" * 64
+    with pytest.raises(waveform.WaveformError):
+        run.verify_unit(unit, tmp_path, "doubler", wave)
+
+
+@pytest.mark.parametrize("key", ["input_sha256", "output_sha256"])
+def test_verify_unit_refuses_a_unit_without_hashes(tmp_path, key):
+    wave, unit = fake_unit(tmp_path)
+    del unit[key]
+    with pytest.raises(waveform.WaveformError):
+        run.verify_unit(unit, tmp_path, "doubler", wave)
+
+
+@pytest.mark.parametrize("version,status,verified", [
+    ("0.3.0", "match", True), ("0.3.0", "mismatch", False),
+    ("0.3.0", "not_comparable", False), ("0.3.0", None, False), ("0.2.0", "match", False)])
+def test_only_a_pin_verified_run_states_a_conclusion(version, status, verified):
+    point = {"id": "p", "candidate": "doubler", "vclk_limit": 3.0, "process": "tt", "temp_c": 27, "vin": 3.3,
+             "vout_no_load": 6.0, "vout_10mA": 5.8, "vout_10mA_min": 5.7,
+             "windows": {s: {"verdict": soa.INCOMPLETE, "vout_max": 6.1, "results": []} for s in run.SCENARIOS}}
+    environment = {"client_pdk_version": version,
+                   "pdk_stamp_comparison": {"status": status} if status else None}
+    text = run.render({"record_id": "r", "job_id": "j", "tran": run.TRAN, "environment": environment,
+                       "sources_sha256": {}, "devices": {"doubler": {}}, "points": [point]})
+    assert ("among the sets with no `FAIL`: 5.800 V" in text) is verified
+    assert ("No conclusion is drawn" in text) is not verified

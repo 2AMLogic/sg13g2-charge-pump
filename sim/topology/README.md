@@ -12,6 +12,12 @@ klt sim <workdir>/request.json -o <workdir>/out --wait-for-capacity 600 --report
 python3 sim/topology/topology_compare.py record <workdir>
 ```
 
+`record` leaves a point `UNSCORED` unless the batch report shows the unit
+passed, ran this deck and these included fragments, and wrote the `wave.dat`
+being scored. It states no output conclusion unless the client PDK is the
+pinned one ([`../toolchain.json`](../toolchain.json)) and the worker's PDK
+stamp comparison is `match`.
+
 Point ids round the clock limit to one decimal: `vclk3.6` is the 3.63 V limit.
 
 One deck per (candidate, clock limit, corner) covers startup, no load, 10 mA,
