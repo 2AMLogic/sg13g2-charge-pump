@@ -12,6 +12,8 @@ klt sim <workdir>/request.json -o <workdir>/out --wait-for-capacity 600 --report
 python3 sim/topology/topology_compare.py record <workdir>
 ```
 
+Point ids round the clock limit to one decimal: `vclk3.6` is the 3.63 V limit.
+
 One deck per (candidate, clock limit, corner) covers startup, no load, 10 mA,
 load release and shutdown in one transient; the checker scores each window on
 its own samples. The decks go to the batch fleet as a `klt sim` deck list, so
