@@ -1,0 +1,41 @@
+{
+  "name": "soa_control",
+  "netlist": "soa_control.spice",
+  "description": "SOA control: the planted-fault deck with its gate held at 3.0 V, beside an HV PMOS and a cap_cmim, under a supply ramp-up, a gate pulse and a ramp-down. Not the charge pump and not a design.",
+  "claim": "The same circuit as sim/soa_planted, held within the published VGS bounds, scores no FAIL at tt and 27 C. Its verdict is INCOMPLETE, not PASS, because the other terminal pairs have no published bound.",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.0,
+  "temperatures_c": [
+    27
+  ],
+  "corners": [
+    "tt"
+  ],
+  "analyses": [
+    "tran 20n 4u"
+  ],
+  "measure": {
+    "vgs_xn": "vecmax(abs(v(ng)))",
+    "vsg_xp": "vecmax(abs(v(pg) - v(vdd)))",
+    "v_out_max": "vecmax(abs(v(out)))"
+  },
+  "checks": {
+    "vgs_xn": {
+      "max": 3.3,
+      "description": "VGS bound for sg13_hv_nmos with L >= 0.6 um at 27 C (soa_limits.json)"
+    },
+    "vsg_xp": {
+      "max": 3.3,
+      "description": "VGS bound for sg13_hv_pmos with L >= 0.5 um at 27 C (soa_limits.json)"
+    },
+    "v_out_max": {
+      "description": "output swing; recorded, no spec bound"
+    }
+  },
+  "netlist_provenance": "schematic",
+  "evidence": {
+    "extra": {
+      "stimulus_covers": "startup (every supply at 0 V at t = 0, VDD ramps up from 0.5 us) and shutdown (VDD ramps back to 0 V from 3 us to 4 us); no load step"
+    }
+  }
+}

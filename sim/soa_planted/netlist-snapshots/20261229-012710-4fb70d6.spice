@@ -1,0 +1,25 @@
+* Frozen netlist snapshot for record 20261229-012710-4fb70d6
+* sha256     : aafd93a7edf9a666529002d685779c73b989616d423aaed92d586fd1f93e7c58
+* This is a verbatim copy taken at record time. Do not edit.
+* SOA negative control -- a PLANTED FAULT. Not the charge pump, not a design.
+*
+* The harness saves the transient voltage of every node the stress checker
+* reads and scores it. Here xn's gate is driven to 3.6 V: 0.3 V over the
+* 3.3 V VGS bound for sg13_hv_nmos with L >= 0.6 um at 27 C, so the record
+* must show FAIL on xn, gate-source, peak 3.6 V at 2 us. sim/soa_control is
+* this deck with the gate held at 3.0 V.
+*
+* Stimulus: every supply at 0 V at t = 0 (an unpowered start), VDD ramps up
+* from 0.5 us and holds; the gate pulses during the hold; VDD ramps back to
+* 0 V from 3 us to 4 us (shutdown). No load step.
+Vdd vdd 0 pwl(0 0 0.5u 0 1u 3.3 3u 3.3 4u 0)
+Vg  ng 0 pwl(0 0 1.5u 0 2u 3.6 2.5u 3.6 3u 0)
+
+* HV NMOS pull-down: source and body at ground. Gate over the bound on purpose.
+xn out ng 0 0 sg13_hv_nmos w=2u l=1u ng=1 m=1
+* HV PMOS pull-up: source and n-well at VDD, gate at VDD / 3 (|VGS| <= 2.2 V).
+xp out pg vdd vdd sg13_hv_pmos w=4u l=1u ng=1 m=1
+Rd pg vdd 200k
+Rg pg 0 100k
+* MiM load: the flying-capacitor stand-in, so its plate check is scored too.
+xc out 0 cap_cmim w=10u l=10u
