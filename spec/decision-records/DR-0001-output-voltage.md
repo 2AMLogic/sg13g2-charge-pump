@@ -14,7 +14,8 @@ No circuit has been simulated. Every number here is arithmetic or a citation.
 2. The output row is **conditional and not up for ratification now**. It waits
    for the transient stress study (#5) to show that every published limit
    holds, and for a disposition of the pairs that have no published limit
-   (#11). 5.0 V is not shown to be safe on this process.
+   ([DR-0002](DR-0002-stress-limits.md) leaves them `OPEN`). 5.0 V is not shown
+   to be safe on this process.
 3. Ratify now only rows 1 (input) and 8 (HV gate stress). Row 3 (load) waits: its
    test condition needs row 2, and its value has no measured need behind it.
 4. If #5 cannot meet 5.0 V, a new record proposes the highest output at which
@@ -38,9 +39,9 @@ No circuit has been simulated. Every number here is arithmetic or a citation.
   `VOUT` / (2 × `VIN`) = 84.2 % at 2.97 V, 75.8 % at 3.3 V, 68.9 % at 3.63 V.
 - **Risk.** `VOUT` can reach 5.2 V. Anything that holds it off to ground (the
   shutdown discharge switch, a shunt) sees that voltage unless stacked, 0.1 V
-  under the 5.3 V HV breakdown **minimum** and with no published operating
-  limit. The output PMOS has its n-well at `VOUT`, so its gate must not go to
-  ground while `VOUT` is up (the same oxide that limits `VGS` to 3.3 V).
+  under the 5.3 V HV breakdown **minimum** (0 V under the 5.2 V of the
+  isolated NMOS) and with no published operating limit. The output PMOS has
+  its n-well at `VOUT`, so its gate must not go to ground while `VOUT` is up (the same oxide that limits `VGS` to 3.3 V).
   Unregulated, the ideal output is `VIN` plus the clock rail, up to 6.9 V:
   regulation and soft start are part of staying legal.
 - **Load.** No SG13G2 gate is rated for 5 V. The consumer is off-chip, or an
@@ -102,15 +103,23 @@ capacitance, switched at the clock swing V_ck, adds α × (f × C) × V_ck to th
 input current. At the lower-bound f × C of 8.8 mS, V_ck = 3.0 V, 3.3 V in and
 10 mA out:
 
-| α (assumed) | Ceiling |
+| α | Ceiling |
 |---|---|
 | 0 | 75.8 % |
-| 1 % | 74.8 % |
-| 5 % | 71.1 % |
+| 1 % (illustrative) | 74.8 % |
+| 3.13 % (extracted, bottom plate) | 72.8 % |
+| 3.72 % (extracted, both plates) | 72.2 % |
+| 5 % (illustrative) | 71.1 % |
 
-α is not known (#4). Driver, gate-charge, control and switch losses are not
-included, and a real f × C is larger. The sibling's 60 % is not shown to be
-reachable here, so the row stays `OPEN`.
+The extracted ratios are from
+[`plate_parasitics.spice`](../../layout/mim_parasitics/plate_parasitics.spice):
+0.031274 bottom and 0.005883 top, for one 50 × 50 µm unit with a `Metal4` route
+under part of it. They are estimates, not an upper bound, and the file says the
+top value is overstated. Counting the top plate like the bottom one is a
+simplification. So the ceiling at 3.3 V is about 72.8 %, or 72.2 % with both
+plates. Driver, gate-charge, control and switch losses are not included, and a
+real f × C is larger. The sibling's 60 % is not shown to be reachable here, so
+the row stays `OPEN`.
 
 **Ripple.** Depends on whether the loop skips pulses, changes frequency or
 shunts. `OPEN`, #6.
@@ -139,7 +148,9 @@ The table in the target spec takes an operating limit only where the process
 specification states one, which is `VGS`. It says 3.3 V "Maximum" at **27 °C**
 for HV devices and 1.65 V at **125 °C** for LV. Neither statement is extended
 to other temperatures. A result at another temperature that is inside the
-number is reported as such, not as a pass; over the number it fails.
+number is reported as `OFF_TEMPERATURE`, which makes the report `INCOMPLETE`,
+not a pass; over the number it fails. The sources for every pair are in
+[DR-0002](DR-0002-stress-limits.md).
 
 **The model cards disagree.** `sg13g2_moshv_parm.lib` in v0.3.0 sets
 `VGS_MAX`, `VGD_MAX`, `VGB_MAX`, `VDS_MAX` = 3.0 V and `VDB_MAX`, `VSB_MAX` =
@@ -150,24 +161,26 @@ value contradicts the specification's 3.3 V. The LV card
 (`sg13g2_moslv_parm.lib`) sets all six pairs to 1.6 V in every block, while the
 HV card splits them 3.0 / 1.6 V. The inference is that the HV body pairs
 (`VDB`, `VSB`) were left at the LV template's value. It is an inference, not a
-documented fact, and the EE review should check it. Until it is resolved, #11
-should report HV peaks above 3.0 V on `VGS`, `VGD`, `VGB` and `VDS`, and above
-1.6 V on `VDB` and `VSB`. If the thresholds are real ratings, 5.0 V becomes much
-harder and rows 2 and 8 must be revisited.
+documented fact, and the EE review should check it. DR-0002 proposes that the
+report flag HV peaks above 3.0 V on `VGS`, `VGD`, `VGB` and `VDS`, and above
+1.6 V on `VDB` and `VSB`; that flag is not yet in force. If the thresholds are
+real ratings, 5.0 V becomes much harder and rows 2 and 8 must be revisited.
 
 **The model-file headers state a drain-source voltage.** Line 52 of
 `sg13g2_moshv_parm.lib` reads "Maximum drain-source voltage: 3.3", and the same
 line of the LV file reads 1.5. The proposal reads these as the voltage class of
 the characterised device, **not** as an operating limit: the header gives no
 unit, temperature or lifetime basis, and the process specification states no
-`VDS` operating limit. So `VDS` stays `OPEN`. This too is a judgement for the EE
-review, and #11 has to settle it. If 3.3 V does bind, no single HV device may
+`VDS` operating limit. So `VDS` stays `OPEN`, as in DR-0002. This too is a
+judgement for the EE review. If 3.3 V does bind, no single HV device may
 hold off 5.0 V: the shutdown discharge path, and every other device that sees
 `VOUT` drain to source, must be stacked.
 
 ## Consequences
 
-- Nothing can report a full stress pass while any pair is `OPEN`. Ratifying
-  the block needs #11 to end in limits or in an explicit, reviewed acceptance.
-- This record does not ratify the checker's limits table (#3).
+- Nothing can report a full stress pass while any pair is `OPEN`. Before
+  tape-out each such pair needs a sourced limit or an explicit, reviewed risk
+  acceptance (DR-0002).
+- This record does not ratify the checker's limits table
+  ([`soa_limits.json`](../../sim/harness/soa_limits.json)).
 - Rows 2–7, 9 and 10 need further records.
