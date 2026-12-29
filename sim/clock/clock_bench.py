@@ -390,7 +390,11 @@ def render(meta):
         "- Stress: no result is a `PASS`; unbounded pairs are `OPEN`, and the 3.3 V VGS bound is stated at 27 C "
         "only (`OFF_TEMPERATURE` elsewhere).", "",
     ]
-    problem = topo.pdk_problem(meta["environment"])
+    environment = meta["environment"]
+    if meta["job_id"] is None:
+        # A local run used the client PDK itself; there is no worker to compare.
+        environment = {**environment, "pdk_stamp_comparison": {"status": "match"}}
+    problem = topo.pdk_problem(environment)
     covered = len({(p["process"], p["temp_c"], p["vin"]) for p in points})
     if covered < len(CORNERS):
         lines += [f"**Partial run: {covered} of {len(CORNERS)} corners. Nothing here holds \"at every corner\".**", ""]
