@@ -47,11 +47,17 @@
     "                         (klayout-tools' own pyproject.toml pins a",
     "                         floor of its own; recorded here so a drift",
     "                         in *this* repo's pin is visible next to",
-    "                         klt's)."
+    "                         klt's).",
+    "",
+    "2026-12-28, issue #4: same commit (no pin bump). layout/mim_parasitics/",
+    "adds `draw` and `extract` to klt_required_commands; layout/toolchain_pin.py",
+    "is now the shared check."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@06e558f074904665748c3c4c62f544a0a5dba083",
   "klt_required_commands": [
-    "drc"
+    "drc",
+    "draw",
+    "extract"
   ],
   "klt_last_verified_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
   "klayout_package_min": "klayout>=0.30"

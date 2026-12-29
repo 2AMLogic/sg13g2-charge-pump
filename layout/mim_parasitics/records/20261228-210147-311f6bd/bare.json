@@ -1,0 +1,15 @@
+{
+  "dbu_um": 0.001,
+  "shapes": [
+    {"layer": [36, 0], "name": "MIM", "rect_um": [0, 0, 50, 50]},
+    {"layer": [67, 0], "name": "Metal5 bottom plate", "rect_um": [-0.6, -0.6, 50.6, 50.6]},
+    {"layer": [67, 0], "name": "Metal5 bottom feed", "rect_um": [-10.6, 22.5, -0.6, 27.5]},
+    {"layer": [126, 0], "name": "TopMetal1 top plate", "rect_um": [0.43, 0.43, 49.57, 49.57]},
+    {"layer": [126, 0], "name": "TopMetal1 top feed", "rect_um": [49.57, 22.5, 60.6, 27.5]},
+    {"layer": [129, 0], "name": "Vmim", "rect_um": [0.85, 0.85, 1.27, 1.27], "array": {"pitch_um": [1.26, 1.26], "count": [39, 39]}}
+  ],
+  "labels": [
+    {"layer": [126, 25], "text": "PLUS", "at_um": [58, 25]},
+    {"layer": [67, 25], "text": "MINUS", "at_um": [-8, 25]}
+  ]
+}
