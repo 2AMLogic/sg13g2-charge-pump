@@ -171,7 +171,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify_unit(unit, work, candidate, wave):
+def verify_unit(unit, work, candidate, wave, *, sources=None):
     """Refuse a unit unless the worker ran these sources and wrote these bytes.
 
     The deck names the fragments by filename, so the deck hash alone does not
@@ -188,7 +188,9 @@ def verify_unit(unit, work, candidate, wave):
         raise waveform.WaveformError(f"no readable unit.json hashes: {type(exc).__name__}") from exc
     if not deck == unit.get("deck_sha256") == sha(work / f"{unit['id']}.cir"):
         raise waveform.WaveformError("batch unit ran another deck")
-    if inputs != {p.name: sha(p) for p in (PARASITICS, FRAGMENTS / f"{candidate}.spice")}:
+    if sources is None:
+        sources = (PARASITICS, FRAGMENTS / f"{candidate}.spice")
+    if inputs != {p.name: sha(p) for p in sources}:
         raise waveform.WaveformError("batch unit ran other included files than these sources")
     if wrote != sha(wave):
         raise waveform.WaveformError("waveform is not the file the batch unit wrote")

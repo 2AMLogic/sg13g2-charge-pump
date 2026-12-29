@@ -30,3 +30,7 @@ sha256, the hashes of the inputs and every checker result, so it can be
 regenerated but not re-scored from the repository alone.
 
 `../harness/waveform.py` is the same file as in the branch for issue #8.
+
+The [doubler sizing study](sizing.md) uses the selected candidate, with
+independent input, clock and load meters, the five original baseline controls,
+and a follow-up PVT and MIM sweep of the nominal finalists.
