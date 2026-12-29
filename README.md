@@ -47,7 +47,7 @@ or driver circuit, no layout.
   at 3.3 V gate-to-source (high-voltage) and 1.65 V (low-voltage)
   ([process specification](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/v0.3.0/ihp-sg13g2/libs.doc/doc/SG13G2_os_process_spec.pdf), §2.1 to §2.6). The
   [stress study](design/topology-selection.md) found 5.0 V reachable in an ideal
-  model, with every report still incomplete; the output voltage stays open until
+  model, with no passing report (the sets that result rests on are incomplete); the output voltage stays open until
   the review in issue #1.
 - **A voltage reference.** The feedback reference is an input. The candidate is
   [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap), whose target is 1.050 V, ±16 % before

@@ -1,6 +1,6 @@
 # Topology comparison: stress and output with ideal clocks (issue #5)
 
-Evidence: [`sim/topology/records/20261229-062311-ead0251.md`](../sim/topology/records/20261229-062311-ead0251.md)
+Evidence: [`sim/topology/records/20261229-074037-945ae83.md`](../sim/topology/records/20261229-074037-945ae83.md)
 and the `.json` beside it. Bench: [`sim/topology/`](../sim/topology/README.md).
 This is a study result. It sets no spec row and ratifies no limit.
 
@@ -9,23 +9,26 @@ This is a study result. It sets no spec row and ratifies no limit.
 Within this model, 5.0 V is reachable with no published limit broken.
 
 - The cross-coupled doubler with its clock rail held at 3.3 V or below has no
-  `FAIL` at any of the five corners, and carries 10 mA at **at least 5.515 V**
-  (clock limit 3.0 to 3.3 V; set by `VIN` = 2.97 V).
+  `FAIL` at any of the five corners. At 10 mA its **lowest corner mean** of
+  `out` is **5.515 V** (clock limit 3.0 to 3.3 V; `ss`, -40 °C, `VIN` = 2.97 V).
+  The lowest sample in that averaging window is 5.487 V.
 - The highest `out` in a `FAIL`-free set is **6.675 V** (no load region,
   `VIN` = 3.63 V, clock limit 3.3 V). It is unregulated and is not a target.
 - With the rail following `VIN` to 3.63 V the NMOS and PMOS gates exceed
   3.3 V (`FAIL`).
 
-**None of this is a pass.** Every report is `INCOMPLETE`: only gate-to-source
-has a published bound, it is stated at 27 °C only (hot and cold results within
-it are `OFF_TEMPERATURE`), and every other pair is `OPEN`.
+**None of this is a pass.** Of the record's 375 scenario windows, 291 are
+`INCOMPLETE` and 84 are `FAIL` (on 29 of the 75 points). The `FAIL`-free sets
+above are `INCOMPLETE`: only gate-to-source has a published bound, it is stated
+at 27 °C only (hot and cold results within it are `OFF_TEMPERATURE`), and every
+other pair is `OPEN`.
 
 ## Candidates
 
 | | doubler | isolated-NMOS doubler | stacked doubler |
 |---|---|---|---|
 | no `FAIL` at all corners | clock ≤ 3.3 V | clock ≤ 3.3 V | at no clock limit |
-| lowest corner `out` at 10 mA, clock 3.0 V | 5.515 V | 5.474 V | 5.454 V |
+| lowest corner mean of `out` at 10 mA, clock 3.0 V | 5.515 V | 5.474 V | 5.454 V |
 | NMOS gate-body / drain-source peak, clock 3.0 V (`OPEN`) | 6.48 / 3.96 V | 2.82 / 2.82 V | 6.63 / 3.65 V |
 | NMOS / PMOS body-diode forward peak (`OPEN`) | 0.39 / 0.55 V | 1.07 / 0.97 V | 0.12 / 1.27 V |
 
