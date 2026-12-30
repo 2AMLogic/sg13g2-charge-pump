@@ -56,12 +56,14 @@ ngspice version agrees with its waveform completion record and meets the minimum
 major version in `sim/toolchain.json`. The JSON keeps that version per unit.
 The reading is in [`design/topology-selection.md`](../../design/topology-selection.md).
 
-Record `20261230-025952-eda7830-sequencing` supersedes
-`20261230-024350-a52ee5e-sequencing`, which superseded
-`20261230-022747-051bb92-sequencing`. The first recorder kept neither the
+Record `20261230-033117-c828d44-sequencing` supersedes
+`20261230-025952-eda7830-sequencing`, which superseded
+`20261230-024350-a52ee5e-sequencing` and before it
+`20261230-022747-051bb92-sequencing`. The first recorder neither kept the
 worker's PDK release nor checked sample gaps. The second did not read a
-`SOURCES` worker stamp by the project's revision rule. Both later records were
-made from the same batch job (`klt-sim-179d4b2b183f`), collected again with
-`--attach`, and all 45 points are unchanged. Their `client_klt_version` is that
-of the collecting client, not the submitting one. The three records retain the
-batch-level ngspice version.
+`SOURCES` worker stamp by the project's revision rule. The third did not check
+each unit's ngspice version; all 45 units report 47 in the current record. The
+three later records were made from the same batch job (`klt-sim-179d4b2b183f`),
+collected again with `--attach`, and all 45 points' results are unchanged.
+Their `client_klt_version` is that of the collecting client, not the submitting
+one. The three older records retain only the batch-level ngspice version.

@@ -78,9 +78,10 @@ the startup forward bias is dealt with.
 
 The #5 control assumes a live clock, a sink at `VIN` and enough time for its
 discharge switch to act. Record
-[`20261230-025952-eda7830-sequencing`](../sim/topology/records/20261230-025952-eda7830-sequencing.md)
+[`20261230-033117-c828d44-sequencing`](../sim/topology/records/20261230-033117-c828d44-sequencing.md)
 removes those assumptions: five corners, clock limit 3.0 V, all 45 units
-scored, and the control matching the #5 record. Every fault after startup
+scored, each on a verified ngspice 47 (floor: 46), and the control matching
+the #5 record. Every fault after startup
 begins at **no load**.
 
 | Case | Over the published 3.3 V \|VGS\| bound (FAIL) | Forward junction over the 0.3 V screen, after the event |
