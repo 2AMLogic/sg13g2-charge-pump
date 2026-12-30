@@ -99,9 +99,10 @@ The startup junction hits of the control (body-drain of the PMOS pair up to
 "none" is not a pass. The checker verdict stays `INCOMPLETE`: no other pair
 has a published bound, and some reach 5.9 V when `VIN` is grounded or
 restarted. The 0.3 V screen is DR-0002's proposal, which is not in force.
-The disconnected case says little about a real supply: the ideal clocks draw
-no current from `VIN`, so it never discharges. The finer-timestep repeat of
-the fast ramp moved the worst peaks by 0.3 mV and the time above the screen
+The disconnected case says little about a real supply. The ideal clocks draw
+no current from `VIN`, and the rail falls only 17–42 mV between disconnection
+and the end of the run at 4.6 µs. The finer-timestep repeat of the fast ramp
+moved the worst peaks by 0.3 mV and the time above the screen
 by 0.1 ns; the other cases were not repeated. Latch-up and parasitic bipolar
 conduction are not shown by these runs.
 

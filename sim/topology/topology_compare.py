@@ -179,7 +179,7 @@ def sha(path):
 
 
 def verify_unit(unit, work, candidate, wave):
-    """Refuse a unit unless the worker ran these sources and wrote these bytes.
+    """Verify the worker's inputs and outputs and return its simulator version.
 
     The deck names the fragments by filename, so the deck hash alone does not
     tell a rebuilt work directory from the run that left its outputs there.
@@ -199,6 +199,7 @@ def verify_unit(unit, work, candidate, wave):
         raise waveform.WaveformError("batch unit ran other included files than these sources")
     if wrote != sha(wave):
         raise waveform.WaveformError("waveform is not the file the batch unit wrote")
+    return ran.get("engine_version")
 
 
 def pdk_problem(environment):

@@ -107,7 +107,7 @@ def worker_pdk(release):
             "models_staged": False, "install": {"version": release}}
 
 
-def synthetic_unit(built, name, times):
+def synthetic_unit(built, name, times, engine_version="47"):
     """Outputs of one batch unit holding these sample times; never recorded."""
     unit_dir = built / "out" / name
     unit_dir.mkdir(parents=True)
@@ -119,9 +119,13 @@ def synthetic_unit(built, name, times):
             print(*(number for value in [t, *(v.get(n, 0) for n in nodes)] for number in (t, value)), file=handle)
     deck_sha = seq.base.sha(built / f"{name}.cir")
     inputs = {f: seq.base.sha(built / f) for f in ("doubler.spice", "plate_parasitics.spice")}
-    (unit_dir / "unit.json").write_text(json.dumps({"key": {"deck_sha256": deck_sha, "inputs": inputs},
+    unit = {"id": name, "status": "pass", "deck_sha256": deck_sha}
+    key = {"deck_sha256": deck_sha, "inputs": inputs}
+    if engine_version is not None:
+        unit["engine_version"] = key["engine_version"] = engine_version
+    (unit_dir / "unit.json").write_text(json.dumps({"key": key, "result": unit,
                                                     "output_sha256": {"wave.dat": seq.base.sha(wave)}}))
-    return {"id": name, "status": "pass", "deck_sha256": deck_sha}
+    return unit
 
 
 def write_report(built, units, release="0.3.0", pdk=None):
@@ -129,8 +133,9 @@ def write_report(built, units, release="0.3.0", pdk=None):
     if release:
         worker["pdk"] = pdk or worker_pdk(release)
     remote = {"job_id": "synthetic", "worker_environment": worker}
-    (built / "out/report.json").write_text(json.dumps(
-        {"environment": {"remote": remote, "engine": "ngspice"}, "units": units}))
+    first_version = next((u["engine_version"] for u in units if u.get("engine_version")), None)
+    environment = {"remote": remote, "engine": "ngspice", "engine_version": first_version}
+    (built / "out/report.json").write_text(json.dumps({"environment": environment, "units": units}))
 
 
 def every_step(max_step=0.25e-9):
@@ -165,6 +170,44 @@ def test_partial_batch_report_scores_verified_wave_and_lists_every_missing_unit(
     assert len(p["whole"]["results"]) == 38
     text = seq.render({**result, "record_id": "synthetic"})
     assert "≥" in text and "UNSCORED" in text and "xmp1 / bd_forward" in text
+
+
+def test_mixed_batch_checks_ngspice_version_per_unit(built):
+    versions = [
+        ("47", "47", None),
+        ("45", "45", "ngspice 45 is below the minimum major version 46"),
+        (None, None, "no reported ngspice version"),
+        ("47", "45", "disagrees with completion record"),
+        ("47", None, "completion record has no ngspice version"),
+        ("unknown", "unknown", "unrecognized batch unit ngspice version"),
+        ("46.0", "46.0", None),
+    ]
+    expected, units = {}, []
+    fault_points = (p for p in seq.points() if p[0] in {"vin_grounded", "restart"})
+    for (case, corner, fine), (reported, recorded, reason) in zip(fault_points, versions):
+        name = seq.point_id(case, corner, fine)
+        unit = synthetic_unit(built, name, every_step(), recorded)
+        if reported is None:
+            unit.pop("engine_version", None)
+        else:
+            unit["engine_version"] = reported
+        units.append(unit)
+        expected[name] = (reported, reason)
+    write_report(built, units)
+
+    result = seq.collect(built)
+    assert result["environment"]["engine_version"] == "47"
+    points = {p["id"]: p for p in result["points"]}
+    assert {name for name in expected if "whole" in points[name]} == {
+        name for name, (_, reason) in expected.items() if reason is None
+    }
+    for name, (version, reason) in expected.items():
+        point = points[name]
+        if reason:
+            assert reason in point["unscored"]
+        else:
+            assert "unscored" not in point
+            assert point["engine_version"] == version
 
 
 @pytest.mark.parametrize("release", ["0.2.0", None])

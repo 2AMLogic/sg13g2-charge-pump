@@ -3,6 +3,7 @@
 import bisect
 import datetime as dt
 import json
+import re
 import shutil
 import sys
 from itertools import pairwise
@@ -229,6 +230,29 @@ def worker_pdk_problem(pdk, variant):
     return None
 
 
+def verify_ngspice_version(reported, completed, minimum):
+    """Check the version in the unit report against the one bound to its waveform."""
+    if reported is None:
+        raise waveform.WaveformError("batch unit has no reported ngspice version")
+    if completed is None:
+        raise waveform.WaveformError("completion record has no ngspice version")
+    if reported != completed:
+        raise waveform.WaveformError(
+            f"reported ngspice version {reported!r} disagrees with completion record {completed!r}"
+        )
+    # KLT reports the version extracted from the banner, for example 47 or 47.1.
+    match = re.fullmatch(r"([0-9]+)(?:\.[0-9]+)*", completed) if isinstance(completed, str) else None
+    try:
+        major = int(match[1]) if match else None
+    except ValueError:
+        major = None
+    if major is None:
+        raise waveform.WaveformError(f"unrecognized batch unit ngspice version {completed!r}")
+    if major < minimum:
+        raise waveform.WaveformError(f"batch unit ngspice {completed} is below the minimum major version {minimum}")
+    return completed
+
+
 def collect(work):
     out = work / "out"
     report = json.loads((out / "report.json").read_text())
@@ -236,7 +260,9 @@ def collect(work):
     remote = env.get("remote") or {}
     pdk = base.find_pdk()
     worker = remote.get("worker_environment") or {}
+    min_ngspice = base.toolchain.load_pins(base.SIM)["ngspice_min_major"]
     environment = {"engine": env.get("engine"), "engine_version": env.get("engine_version"),
+                   "ngspice_min_major": min_ngspice,
                    "client_klt_version": remote.get("client_klt_version"),
                    "runner_klt_version": remote.get("runner_klt_version"),
                    "pdk_variant": pdk.variant, "client_pdk_version": pdk.version,
@@ -266,7 +292,10 @@ def collect(work):
             if len(waves) != 1:
                 raise waveform.WaveformError(f"expected one waveform, found {len(waves)}")
             wave = waves[0]
-            base.verify_unit(unit, work, CANDIDATE, wave)
+            completed_version = base.verify_unit(unit, work, CANDIDATE, wave)
+            point["engine_version"] = verify_ngspice_version(
+                unit.get("engine_version"), completed_version, min_ngspice
+            )
             trace = score_trace(wave, devices, nodes, case, corner, fine)
             if case == "control":
                 reference = baseline[base.point_id(CANDIDATE, CLOCK_V, corner)]

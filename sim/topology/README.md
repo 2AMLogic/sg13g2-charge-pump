@@ -49,9 +49,11 @@ It measures stress over the whole trace and separately from the event edge.
 The 0.3 V forward-junction screen is exploratory. Signed terminal voltages
 are interpolated linearly between solver samples to estimate total time
 above a threshold. The record marks a lower limit when the final sample
-still exceeds it. Units appear as `UNSCORED` when they are missing or unverifiable, when the
-worker's own PDK release is absent or is not the pin, or when two samples are
-further apart than the deck's maximum step.
+still exceeds it. Units appear as `UNSCORED` when they are missing or unverifiable,
+when the worker's PDK release differs from the pin or is unknown, or when two
+samples are further apart than the deck's maximum step. Each scored unit's
+ngspice version agrees with its waveform completion record and meets the minimum
+major version in `sim/toolchain.json`. The JSON keeps that version per unit.
 The reading is in [`design/topology-selection.md`](../../design/topology-selection.md).
 
 Record `20261230-025952-eda7830-sequencing` supersedes
@@ -61,4 +63,5 @@ worker's PDK release nor checked sample gaps. The second did not read a
 `SOURCES` worker stamp by the project's revision rule. Both later records were
 made from the same batch job (`klt-sim-179d4b2b183f`), collected again with
 `--attach`, and all 45 points are unchanged. Their `client_klt_version` is that
-of the collecting client, not the submitting one.
+of the collecting client, not the submitting one. The three records retain the
+batch-level ngspice version.
