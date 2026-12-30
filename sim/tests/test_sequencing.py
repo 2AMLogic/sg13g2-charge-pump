@@ -86,6 +86,17 @@ def test_five_byte_identical_controls_and_one_fine_repeat_per_corner(built):
                 assert fine.read_text() == deck.read_text().replace(seq.base.TRAN, seq.FINE_TRAN)
 
 
+def test_builds_plan_each_candidate_once(built, tmp_path, monkeypatch):
+    calls = []
+    plan = seq.base.plan
+    monkeypatch.setattr(seq.base, "plan", lambda c: calls.append(c) or plan(c))
+    seq.build(tmp_path / "sequencing")
+    assert calls == [seq.CANDIDATE]
+    calls.clear()
+    seq.base.build(tmp_path / "topology")
+    assert calls == list(seq.base.CANDIDATES)
+
+
 def test_control_compares_every_pair_by_window_and_status():
     reference = json.loads(seq.BASELINE.read_text())["points"][0]
     actual = json.loads(json.dumps(reference))

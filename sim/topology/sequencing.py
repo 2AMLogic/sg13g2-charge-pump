@@ -88,8 +88,8 @@ def sources(case, vdd):
     return list(cards.values())
 
 
-def deck(pdk, case, corner, fine):
-    return base.compose(pdk, CANDIDATE, CLOCK_V, corner, sources=sources(case, corner[2]),
+def deck(pdk, case, corner, fine, nodes):
+    return base.compose(pdk, CANDIDATE, CLOCK_V, corner, nodes, sources=sources(case, corner[2]),
                         tran=FINE_TRAN if fine else base.TRAN)
 
 
@@ -101,10 +101,11 @@ def build(work):
     work.mkdir(parents=True, exist_ok=True)
     shutil.copy(base.PARASITICS, work)
     shutil.copy(base.FRAGMENTS / "doubler.spice", work)
+    _, nodes = base.plan(CANDIDATE)
     units = []
     for case, corner, fine in points():
         name = point_id(case, corner, fine)
-        (work / f"{name}.cir").write_text(deck(pdk, case, corner, fine))
+        (work / f"{name}.cir").write_text(deck(pdk, case, corner, fine, nodes))
         units.append(base.deck_unit(name, CANDIDATE))
     base.write_request(work, pdk, units)
 
@@ -286,7 +287,7 @@ def collect(work):
             if not unit or unit.get("status") != "pass":
                 raise waveform.WaveformError(f"batch unit {unit.get('status') if unit else 'missing'}")
             circuit = work / f"{name}.cir"
-            if circuit.read_text() != deck(pdk, case, corner, fine):
+            if circuit.read_text() != deck(pdk, case, corner, fine, nodes):
                 raise waveform.WaveformError("saved deck differs from the planned stimulus")
             waves = list(out.glob(f"**/{name}/wave.dat"))
             if len(waves) != 1:

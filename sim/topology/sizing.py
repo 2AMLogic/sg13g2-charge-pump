@@ -104,7 +104,8 @@ def sized_fragment(size):
 
 def compose(pdk, point):
     if point.control:
-        return topology.compose(pdk, "doubler", CLOCK_LIMIT_V, point.corner)
+        _, nodes = topology.plan("doubler")
+        return topology.compose(pdk, "doubler", CLOCK_LIMIT_V, point.corner, nodes)
     process, temp, vin = point.corner
     p, on, off = point.period_ns, point.load_on_ns, point.load_off_ns
     root = f"$PDK_ROOT/{pdk.variant}"
