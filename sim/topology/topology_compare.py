@@ -178,12 +178,12 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify_unit(unit, work, candidate, wave, *, sources=None):
-    """Verify the worker's inputs and outputs and return its simulator version.
+def check_unit(unit, work, wave, expected_inputs):
+    """Return the completion record after checking the deck, inputs and waveform.
 
     The deck names the fragments by filename, so the deck hash alone does not
     tell a rebuilt work directory from the run that left its outputs there.
-    The worker's hashes are in the ``unit.json`` beside its outputs.
+    Compare the worker's input hashes with the caller's (name, digest) pairs.
     """
     if unit["status"] != "pass":
         raise waveform.WaveformError(f"batch unit is {unit['status']}")
@@ -195,13 +195,19 @@ def verify_unit(unit, work, candidate, wave, *, sources=None):
         raise waveform.WaveformError(f"no readable unit.json hashes: {type(exc).__name__}") from exc
     if not deck == unit.get("deck_sha256") == sha(work / f"{unit['id']}.cir"):
         raise waveform.WaveformError("batch unit ran another deck")
-    if sources is None:
-        sources = (PARASITICS, FRAGMENTS / f"{candidate}.spice")
-    if inputs != {p.name: sha(p) for p in sources}:
+    if inputs != dict(expected_inputs):
         raise waveform.WaveformError("batch unit ran other included files than these sources")
     if wrote != sha(wave):
         raise waveform.WaveformError("waveform is not the file the batch unit wrote")
-    return ran.get("engine_version")
+    return done
+
+
+def verify_unit(unit, work, candidate, wave, *, sources=None):
+    """Verify the worker's inputs and outputs and return its simulator version."""
+    if sources is None:
+        sources = (PARASITICS, FRAGMENTS / f"{candidate}.spice")
+    done = check_unit(unit, work, wave, ((p.name, sha(p)) for p in sources))
+    return done["key"].get("engine_version")
 
 
 def pdk_problem(environment):

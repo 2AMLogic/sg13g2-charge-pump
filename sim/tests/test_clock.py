@@ -155,6 +155,28 @@ def test_record_scores_the_wired_control_and_keeps_stalled_clocks(local_run):
     assert "- Smallest gap in operation: 2.000 ns (`oscillating`)" in lines
 
 
+def test_record_refuses_a_stale_complementary_input(local_run):
+    # The worker and its staged input agree, but the control should have its feedback cut.
+    control = local_run / cb.VARIANTS["complementary"]
+    control.write_bytes((local_run / "clock.spice").read_bytes())
+    path = local_run / "out" / cb.point_id("complementary", TYPICAL) / "unit.json"
+    done = json.loads(path.read_text())
+    done["key"]["inputs"][control.name] = cb.topo.sha(control)
+    path.write_text(json.dumps(done))
+
+    _, point = cb.make_record(local_run)["points"]
+    assert point["unscored"] == "batch unit ran other included files than these sources"
+
+
+def test_record_refuses_a_changed_waveform(local_run):
+    wave = local_run / "out" / cb.point_id("non_overlap", TYPICAL) / "wave.dat"
+    with wave.open("a") as handle:
+        handle.write("\n")
+
+    point, _ = cb.make_record(local_run)["points"]
+    assert point["unscored"] == "waveform is not the file the batch unit wrote"
+
+
 @pytest.mark.parametrize("backend", ["local", "batch"])
 def test_mismatch_without_job_id_withholds_extrema(local_run, backend):
     path = local_run / "out/report.json"
