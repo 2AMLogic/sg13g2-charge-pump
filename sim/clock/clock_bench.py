@@ -298,21 +298,9 @@ def score_point(wave, devices, nodes, corner):
 
 def verify_unit(unit, work, files, wave):
     """Verify the deck and waveform, and read the PDK marker saved by that unit."""
-    if unit["status"] != "pass":
-        raise waveform.WaveformError(f"batch unit is {unit['status']}")
-    try:
-        done = json.loads((wave.parent / "unit.json").read_text())
-        ran, outputs = done["key"], done["output_sha256"]
-        wrote = outputs["wave.dat"]
-        deck, inputs = ran["deck_sha256"], ran["inputs"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise waveform.WaveformError(f"no readable unit.json hashes: {type(exc).__name__}") from exc
-    if not deck == unit.get("deck_sha256") == topo.sha(work / f"{unit['id']}.cir"):
-        raise waveform.WaveformError("batch unit ran another deck")
-    if inputs != {n: hashlib.sha256(t.encode()).hexdigest() for n, t in files.items()}:
-        raise waveform.WaveformError("batch unit ran other included files than these sources")
-    if wrote != topo.sha(wave):
-        raise waveform.WaveformError("waveform is not the file the batch unit wrote")
+    expected_inputs = ((name, hashlib.sha256(text.encode()).hexdigest()) for name, text in files.items())
+    done = topo.check_unit(unit, work, wave, expected_inputs)
+    outputs = done["output_sha256"]
     if unit.get("output_sha256") is not None and unit["output_sha256"] != outputs:
         raise waveform.WaveformError("report and completion record disagree on output hashes")
     marker = wave.parent / "pdk-version.txt"
