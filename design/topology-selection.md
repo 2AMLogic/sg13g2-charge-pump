@@ -58,8 +58,8 @@ other pair is `OPEN`.
   driver and level shifter will lower the output and add their own stress.
 - Startup and shutdown depend on this sequence: `VIN` ramp 0.2 us, clock
   soft start 1 us, soft stop 0.5 us, `out` discharged to `VIN` by an ideal
-  switch before `VIN` falls. Other sequences were not simulated, nor was
-  removing `VIN` with `out` charged.
+  switch before `VIN` falls. Fault sequences are covered separately, under
+  "Shutdown, isolation and restart".
 - Flying-capacitor plate parasitic: an extracted estimate for 50 x 50 um units,
   not an upper bound. Each capacitor is 100 such units; no other size is used.
 - Switch sizes, capacitor size and the 50 MHz clock are not optimised. No
@@ -73,3 +73,56 @@ other pair is `OPEN`.
 The cross-coupled doubler with a clock rail limited to about 3.0 V. Consider
 isolated NMOS if a limit on gate-body or drain-source stress is ratified, after
 the startup forward bias is dealt with.
+
+## Shutdown, isolation and restart
+
+The #5 control assumes a live clock, a sink at `VIN` and enough time for its
+discharge switch to act. Record
+[`20261230-033117-c828d44-sequencing`](../sim/topology/records/20261230-033117-c828d44-sequencing.md)
+removes those assumptions: five corners, clock limit 3.0 V, all 45 units
+scored, each on a verified ngspice 47 (floor: 46), and the control matching
+the #5 record. Every fault after startup
+begins at **no load**.
+
+| Case | Over the published 3.3 V \|VGS\| bound (FAIL) | Forward junction over the 0.3 V screen, after the event |
+|---|---|---|
+| `VIN` driven to 0, `out` charged | `xmn1`, `xmn2`, `xmp1`: 5.25–5.90 V, at least 1.59 us (still over at the end) | none |
+| no discharge switch | `xmn1`, `xmn2`, `xmp1`, `xmp2`: 4.05–4.70 V, at least 0.30–0.35 us (still over at the end; the `xmp` pair hit depends on the corner) | none |
+| 40 ns outage, restart into charged `out` | `xmn1`, `xmn2`, `xmp1`: 5.25–5.93 V, 0.18–0.20 us in total | `xmp1` body-drain: 0.61–0.70 V, 8–17 ns |
+| `VIN` disconnected | none | none (see below) |
+| `clk` or `clkb` stopped high | none | none |
+| 2 ns `VIN` rise | none (peak 3.006 V) | none added by the edge; the hits are the control's |
+| control | none | `xmp1`, `xmp2` body-drain at the `VIN` fall, 4 of 5 corners: up to 0.42 V, 0.16 us |
+
+The startup junction hits of the control (body-drain of the PMOS pair up to
+0.55 V, body-source of the NMOS pair up to 0.39 V) recur in every case.
+
+"none" is not a pass. The checker verdict stays `INCOMPLETE`: no other pair
+has a published bound, and some reach 5.9 V when `VIN` is grounded or
+restarted. The 0.3 V screen is DR-0002's proposal, which is not in force.
+The disconnected case says little about a real supply. The ideal clocks draw
+no current from `VIN`, and the rail falls only 17–42 mV between disconnection
+and the end of the run at 4.6 µs. The finer-timestep repeat of the fast ramp
+moved the worst peaks by 0.3 mV and the time above the screen
+by 0.1 ns; the other cases were not repeated. Latch-up and parasitic bipolar
+conduction are not shown by these runs.
+
+### What the shutdown and isolation circuit must do
+
+- Keep every gate within 3.3 V of its source when `VIN` goes away with `out`
+  charged. Waiting is not enough: the 10 Mohm leak leaves `out` charged. Either
+  discharge `out` and the flying nodes into a known sink, or isolate them and
+  hold the gate voltages within rating.
+- Do the same when the normal discharge path does not act, including a loss of
+  `VIN` too fast or too early for a timed discharge. The path must not depend
+  on a live clock or on `VIN` still being up.
+- Qualify restart against the charge left on `out` and the flying nodes. The
+  40 ns outage exceeds the gate bound and forward-biases `xmp1` when the clocks
+  restart. Keep the clocks off until the pump is in a known state for the
+  actual `VIN` and `out`.
+- Check body-diode and well paths when choosing the isolation, and check the
+  added devices against their own ratings.
+- A stopped clock and a fast `VIN` rise showed nothing over the bound at no
+  load with ideal drivers. They remain to be checked with the real drivers
+  (#6), under load, and, for disconnection, with a supply node that the
+  circuit can actually discharge.
