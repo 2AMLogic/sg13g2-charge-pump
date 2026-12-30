@@ -84,7 +84,7 @@ def point_id(candidate, vlim, corner):
     return f"{candidate}_vclk{vlim:.1f}_{process}_{temp}c_{vdd:.2f}v"
 
 
-def compose(pdk, candidate, vlim, corner, *, sources=None, tran=TRAN):
+def compose(pdk, candidate, vlim, corner, nodes, *, sources=None, tran=TRAN):
     process, temp, vdd = corner
     root = f"$PDK_ROOT/{pdk.variant}"
     rel = lambda p: f"{root}/{Path(p).relative_to(pdk.path)}"
@@ -96,7 +96,6 @@ def compose(pdk, candidate, vlim, corner, *, sources=None, tran=TRAN):
         lines.append(f".lib {root}/libs.tech/ngspice/models/cornerDIO.lib dio_tt")
     lines += [f".temp {temp}", ".include plate_parasitics.spice", f".include {candidate}.spice"]
     lines += stimulus(vdd, vlim, candidate) if sources is None else sources
-    _, nodes = plan(candidate)
     lines += [".control", *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files],
               "set numdgt=7", "set noaskquit", tran,
               *waveform.export_lines("wave.dat", nodes), ".endc", ".end", ""]
@@ -110,10 +109,11 @@ def build(work):
     decks = []
     for candidate in CANDIDATES:
         shutil.copy(FRAGMENTS / f"{candidate}.spice", work)
+        _, nodes = plan(candidate)
         for vlim in CLOCK_LIMITS:
             for corner in CORNERS:
                 name = point_id(candidate, vlim, corner)
-                (work / f"{name}.cir").write_text(compose(pdk, candidate, vlim, corner))
+                (work / f"{name}.cir").write_text(compose(pdk, candidate, vlim, corner, nodes))
                 decks.append(deck_unit(name, candidate))
     write_request(work, pdk, decks)
 
@@ -233,7 +233,7 @@ def record(work, note=None):
                          "process": corner[0], "temp_c": corner[1], "vin": corner[2]}
                 waves = sorted(out.glob(f"**/{name}/wave.dat"))
                 deck = work / f"{name}.cir"
-                if deck.read_text() != compose(pdk, candidate, vlim, corner):
+                if deck.read_text() != compose(pdk, candidate, vlim, corner, plans[candidate][1]):
                     raise SystemExit(f"{deck.name} is not the deck this script builds: rebuild and rerun")
                 unit = units[name]
                 point["deck_sha256"] = unit["deck_sha256"]
