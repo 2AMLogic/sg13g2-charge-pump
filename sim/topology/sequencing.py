@@ -29,6 +29,9 @@ EVENT_S = {
 FINE_TRAN = "tran 0.5n 4.6u 0 0.05n"
 FORWARD_SCREEN_V = 0.3   # DR-0002 proposal, separate from the published bounds
 CONTROL_TOL_V = 0.001    # 1 mV absolute, including baseline peak rounding (0.1 mV)
+MAX_STEP_S = 0.25e-9     # maximum step of base.TRAN
+FINE_MAX_STEP_S = 0.05e-9
+GAP_TOL_S = 2e-12        # seven exported digits resolve times near 4.6 us to 1 ps
 
 
 def points():
@@ -157,10 +160,19 @@ def event_window(time, volts, start):
     return [start, *time[i:]], {n: [v[i - 1] + weight * (v[i] - v[i - 1]), *v[i:]] for n, v in volts.items()}
 
 
-def score_trace(wave, devices, nodes, case, corner):
-    time, volts = waveform.read(wave, nodes)
+def check_coverage(time, max_step):
+    """Interpolating or averaging across a hole in the samples is not evidence."""
     if not time or time[0] != 0:
         raise waveform.WaveformError("whole-run waveform must begin at zero")
+    gap, at = max(((b - a, a) for a, b in pairwise(time)), default=(0.0, 0.0))
+    if gap > max_step + GAP_TOL_S:
+        raise waveform.WaveformError(f"sample gap of {gap * 1e9:.4g} ns at {at * 1e6:.6g} us "
+                                     f"exceeds the {max_step * 1e9:g} ns maximum step")
+
+
+def score_trace(wave, devices, nodes, case, corner, fine):
+    time, volts = waveform.read(wave, nodes)
+    check_coverage(time, FINE_MAX_STEP_S if fine else MAX_STEP_S)
     whole = score_window(devices, time, volts, corner)
     start = EVENT_S[case]
     t, v = event_window(time, volts, start) if start else (time, volts)
@@ -188,18 +200,43 @@ def compare_control(measured, reference):
             "checks_compared": len(actual), "status_changes": status_changes}
 
 
+def worker_pdk_problem(pdk, variant):
+    """Why the PDK that ran the decks is not the pinned release, or ``None``.
+
+    The client comparison only says the worker agrees with whichever install
+    KLT stamped on the submit host, which need not be the one found here.
+    """
+    pin = base.toolchain.load_pins(base.SIM)["pdk_version"]
+    if not pdk:
+        return "batch report has no worker PDK identity"
+    if pdk.get("variant") != variant:
+        return f"worker PDK variant is {pdk.get('variant')}, expected {variant}"
+    if pdk.get("models_staged"):
+        return "worker ran staged models, so its PDK release does not identify them"
+    releases = {(pdk.get("install") or {}).get("version")}
+    text = pdk.get("stamp_text") or ""
+    if text.startswith("store:"):
+        releases.add(text.removeprefix("store:"))
+    releases -= {None, ""}
+    if releases != {pin}:
+        return f"worker PDK release is {', '.join(sorted(releases)) or 'unknown'}, the pin is {pin}"
+    return None
+
+
 def collect(work):
     out = work / "out"
     report = json.loads((out / "report.json").read_text())
     env = report.get("environment", {})
     remote = env.get("remote") or {}
     pdk = base.find_pdk()
+    worker = remote.get("worker_environment") or {}
     environment = {"engine": env.get("engine"), "engine_version": env.get("engine_version"),
                    "client_klt_version": remote.get("client_klt_version"),
                    "runner_klt_version": remote.get("runner_klt_version"),
                    "pdk_variant": pdk.variant, "client_pdk_version": pdk.version,
-                   "pdk_stamp_comparison": (remote.get("worker_environment") or {}).get("pdk_stamp_comparison")}
-    problem = base.pdk_problem(environment)
+                   "pdk_stamp_comparison": worker.get("pdk_stamp_comparison"),
+                   "worker_pdk": worker.get("pdk")}
+    problem = base.pdk_problem(environment) or worker_pdk_problem(environment["worker_pdk"], pdk.variant)
     if not remote.get("job_id") or environment["engine"] != "ngspice":
         raise ValueError("a batch ngspice job identity is required to create a sequencing record")
     units = {u["id"]: u for u in report.get("units", [])}
@@ -224,7 +261,7 @@ def collect(work):
                 raise waveform.WaveformError(f"expected one waveform, found {len(waves)}")
             wave = waves[0]
             base.verify_unit(unit, work, CANDIDATE, wave)
-            trace = score_trace(wave, devices, nodes, case, corner)
+            trace = score_trace(wave, devices, nodes, case, corner, fine)
             if case == "control":
                 reference = baseline[base.point_id(CANDIDATE, CLOCK_V, corner)]
                 if unit["deck_sha256"] != reference["deck_sha256"]:
@@ -281,6 +318,8 @@ def render(meta):
     lines = [f"""# Doubler sequencing study {meta['record_id']}
 
 Batch job `{meta['job_id']}`. The companion JSON gives the stimulus cards, hashes and all device peaks and times.
+It also keeps the worker's PDK identity. A point is scored only if that release is the pinned one and
+its samples are no further apart than the deck's maximum step (plus {GAP_TOL_S * 1e12:g} ps for export rounding).
 
 ## Stimuli and model
 

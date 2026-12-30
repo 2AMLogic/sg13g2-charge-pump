@@ -102,35 +102,83 @@ def test_control_compares_every_pair_by_window_and_status():
         seq.compare_control(actual, reference)
 
 
-def test_partial_batch_report_scores_verified_wave_and_lists_every_missing_unit(built):
-    # A synthetic trace stands in for one batch output; it is never recorded.
-    corner = seq.base.CORNERS[0]
-    name = seq.point_id("restart", corner, False)
-    out = built / "out"
-    unit_dir = out / name
+def worker_pdk(release):
+    return {"variant": "ihp-sg13g2", "stamp_scheme": "store-version-sha256", "stamp_text": f"store:{release}",
+            "models_staged": False, "install": {"version": release}}
+
+
+def synthetic_unit(built, name, times):
+    """Outputs of one batch unit holding these sample times; never recorded."""
+    unit_dir = built / "out" / name
     unit_dir.mkdir(parents=True)
     wave = unit_dir / "wave.dat"
     _, nodes = seq.base.plan("doubler")
     with wave.open("w") as handle:
-        for t in (0, 3e-6, seq.base.STOP_S):
+        for t in times:
             v = {"out": 5, "a": 6, "b": 0}
             print(*(number for value in [t, *(v.get(n, 0) for n in nodes)] for number in (t, value)), file=handle)
     deck_sha = seq.base.sha(built / f"{name}.cir")
     inputs = {f: seq.base.sha(built / f) for f in ("doubler.spice", "plate_parasitics.spice")}
     (unit_dir / "unit.json").write_text(json.dumps({"key": {"deck_sha256": deck_sha, "inputs": inputs},
                                                     "output_sha256": {"wave.dat": seq.base.sha(wave)}}))
-    remote = {"job_id": "synthetic", "worker_environment": {"pdk_stamp_comparison": {"status": "match"}}}
-    (out / "report.json").write_text(json.dumps({"environment": {"remote": remote, "engine": "ngspice"},
-        "units": [{"id": name, "status": "pass", "deck_sha256": deck_sha}]}))
+    return {"id": name, "status": "pass", "deck_sha256": deck_sha}
+
+
+def write_report(built, units, release="0.3.0"):
+    worker = {"pdk_stamp_comparison": {"status": "match"}}
+    if release:
+        worker["pdk"] = worker_pdk(release)
+    remote = {"job_id": "synthetic", "worker_environment": worker}
+    (built / "out/report.json").write_text(json.dumps(
+        {"environment": {"remote": remote, "engine": "ngspice"}, "units": units}))
+
+
+def every_step(max_step=0.25e-9):
+    n = round(seq.base.STOP_S / max_step)
+    return [float(f"{seq.base.STOP_S * i / n:.6e}") for i in range(n + 1)]
+
+
+def test_partial_batch_report_scores_verified_wave_and_lists_every_missing_unit(built):
+    corner = seq.base.CORNERS[0]
+    name = seq.point_id("restart", corner, False)
+    gapped = seq.point_id("vin_grounded", corner, False)
+    control = seq.point_id("control", corner, False)
+    coarse_fine = seq.point_id("fast_ramp", corner, True)
+    write_report(built, [
+        synthetic_unit(built, name, every_step()),
+        synthetic_unit(built, gapped, (0, seq.base.STOP_S)),
+        # One sample in a drift-averaging window used to divide by zero.
+        synthetic_unit(built, control, (0, 1.5e-6, 2.2e-6, 3e-6, seq.base.STOP_S)),
+        # Dense enough for a coarse deck, not for the fine one.
+        synthetic_unit(built, coarse_fine, every_step()),
+    ])
     result = seq.collect(built)
     points = result["points"]
     assert sum("unscored" in p for p in points) == 44
+    reasons = {p["id"]: p.get("unscored", "") for p in points}
+    for bad in (gapped, control, coarse_fine):
+        assert reasons[bad].startswith("sample gap of"), reasons[bad]
+    assert result["environment"]["worker_pdk"] == worker_pdk("0.3.0")
     p = next(p for p in points if p["id"] == name)
     assert p["whole"]["verdict"] == p["event"]["verdict"] == soa.FAIL
     assert p["vout_at_event"] == 5
     assert len(p["whole"]["results"]) == 38
     text = seq.render({**result, "record_id": "synthetic"})
     assert "≥" in text and "UNSCORED" in text and "xmp1 / bd_forward" in text
+
+
+@pytest.mark.parametrize("release", ["0.2.0", None])
+def test_worker_release_is_checked_when_client_roots_disagree(built, tmp_path, monkeypatch, release):
+    # KLT stamps the PDK_ROOT install while the harness picks SG13G2_PDK_PATH,
+    # so "match" can describe a worker and a submit root that are both stale.
+    monkeypatch.setenv("PDK_ROOT", str(tmp_path / "other-root"))
+    name = seq.point_id("restart", seq.base.CORNERS[0], False)
+    write_report(built, [synthetic_unit(built, name, every_step())], release)
+    result = seq.collect(built)
+    assert result["environment"]["client_pdk_version"] == "0.3.0"
+    assert result["environment"]["pdk_stamp_comparison"] == {"status": "match"}
+    assert all("worker PDK" in p["unscored"] for p in result["points"])
+    assert result["environment"]["worker_pdk"] == (worker_pdk(release) if release else None)
 
 
 def test_worst_fast_ramp_is_compared_at_the_same_corner_and_pair():

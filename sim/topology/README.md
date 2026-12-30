@@ -49,5 +49,7 @@ It measures stress over the whole trace and separately from the event edge.
 The 0.3 V forward-junction screen is exploratory. Signed terminal voltages
 are interpolated linearly between solver samples to estimate total time
 above a threshold. The record marks a lower limit when the final sample
-still exceeds it. Missing or unverifiable units appear as `UNSCORED`.
+still exceeds it. Units appear as `UNSCORED` when they are missing or unverifiable, when the
+worker's own PDK release is absent or is not the pin, or when two samples are
+further apart than the deck's maximum step.
 The reading is in [`design/topology-selection.md`](../../design/topology-selection.md).
