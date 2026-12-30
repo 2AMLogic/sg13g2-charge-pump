@@ -11,6 +11,10 @@ def markdown(data):
              "Clock rail min(VIN, 3.0 V), ideal 2 nF output capacitor, 0 Ω ESR. "
              "Ripple is peak to peak over eight loaded periods. Area is flying plate area only. "
              "Internal driver, level-shifter, oscillator and regulator losses are excluded. "
+             "Each phase's rail charge is Q+ = ∫max(i, 0) dt, with no energy returned on a falling edge. "
+             "Clock-rail current is ΣQ+ over the window duration. Efficiency is "
+             "Pload / (VIN input power + rail voltage × clock-rail current): the clock current is "
+             "priced at the rail voltage, not at VIN. "
              "The [method](../../sizing.md) defines the screens and the charge and power meters. "
              "[Full points, per-device checks and source hashes](points.json)", ""]
     chosen = data["proposed"]
