@@ -10,6 +10,7 @@ from pathlib import Path
 
 import topology_compare as base
 from harness import soa, waveform
+from harness.pdk import revision_line
 
 CANDIDATE = "doubler"
 CLOCK_V = 3.0
@@ -213,11 +214,16 @@ def worker_pdk_problem(pdk, variant):
         return f"worker PDK variant is {pdk.get('variant')}, expected {variant}"
     if pdk.get("models_staged"):
         return "worker ran staged models, so its PDK release does not identify them"
-    releases = {(pdk.get("install") or {}).get("version")}
-    text = pdk.get("stamp_text") or ""
-    if text.startswith("store:"):
-        releases.add(text.removeprefix("store:"))
-    releases -= {None, ""}
+    scheme, text = pdk.get("stamp_scheme"), pdk.get("stamp_text") or ""
+    if scheme == "sources-sha256":
+        stamped = revision_line(text)
+    elif scheme == "store-version-sha256" and text.startswith("store:"):
+        stamped = text.removeprefix("store:")
+    elif text:
+        return f"worker PDK stamp is unreadable under scheme {scheme}"
+    else:
+        stamped = None
+    releases = {(pdk.get("install") or {}).get("version"), stamped} - {None, ""}
     if releases != {pin}:
         return f"worker PDK release is {', '.join(sorted(releases)) or 'unknown'}, the pin is {pin}"
     return None
@@ -272,6 +278,7 @@ def collect(work):
             point["unscored"] = str(exc).replace(str(work), "<workdir>")
     inputs = (Path(__file__).resolve(), Path(base.__file__), Path(soa.__file__), soa.LIMITS_PATH,
               Path(waveform.__file__), base.PARASITICS, base.FRAGMENTS / "doubler.spice", BASELINE,
+              base.SIM / "harness/pdk.py",
               base.SIM / "pdk.json", base.SIM / "toolchain.json")
     return {"job_id": remote["job_id"], "environment": environment, "baseline": BASELINE.stem,
             "control_tolerance_v": CONTROL_TOL_V, "forward_screen_v": FORWARD_SCREEN_V,

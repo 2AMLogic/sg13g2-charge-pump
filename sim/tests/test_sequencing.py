@@ -124,10 +124,10 @@ def synthetic_unit(built, name, times):
     return {"id": name, "status": "pass", "deck_sha256": deck_sha}
 
 
-def write_report(built, units, release="0.3.0"):
+def write_report(built, units, release="0.3.0", pdk=None):
     worker = {"pdk_stamp_comparison": {"status": "match"}}
     if release:
-        worker["pdk"] = worker_pdk(release)
+        worker["pdk"] = pdk or worker_pdk(release)
     remote = {"job_id": "synthetic", "worker_environment": worker}
     (built / "out/report.json").write_text(json.dumps(
         {"environment": {"remote": remote, "engine": "ngspice"}, "units": units}))
@@ -179,6 +179,30 @@ def test_worker_release_is_checked_when_client_roots_disagree(built, tmp_path, m
     assert result["environment"]["pdk_stamp_comparison"] == {"status": "match"}
     assert all("worker PDK" in p["unscored"] for p in result["points"])
     assert result["environment"]["worker_pdk"] == (worker_pdk(release) if release else None)
+
+
+@pytest.mark.parametrize(("stamp", "bundle", "reason"), [
+    ("0.3.0", None, None),
+    ("0.3.0\nfetched by hand", "0.3.0", None),
+    ("0.2.0", "0.3.0", "release is 0.2.0, 0.3.0"),
+    ("0.3.0", "0.2.0", "release is 0.2.0, 0.3.0"),
+    ("0.2.0", None, "release is 0.2.0, the pin"),
+])
+def test_sources_stamp_is_read_by_the_project_revision_rule(built, stamp, bundle, reason):
+    pdk = {"variant": "ihp-sg13g2", "stamp_scheme": "sources-sha256", "stamp_text": stamp,
+           "models_staged": False, "install": {"version": bundle} if bundle else None}
+    name = seq.point_id("restart", seq.base.CORNERS[0], False)
+    write_report(built, [synthetic_unit(built, name, every_step())], pdk=pdk)
+    point = next(p for p in seq.collect(built)["points"] if p["id"] == name)
+    if reason:
+        assert reason in point["unscored"]
+    else:
+        assert "unscored" not in point
+
+
+def test_stamp_of_an_unknown_scheme_is_not_ignored():
+    pdk = {**worker_pdk("0.3.0"), "stamp_scheme": "other"}
+    assert "unreadable" in seq.worker_pdk_problem(pdk, "ihp-sg13g2")
 
 
 def test_worst_fast_ramp_is_compared_at_the_same_corner_and_pair():
