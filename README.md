@@ -101,6 +101,9 @@ sim/           analog testbenches + PVT corner results
 spec/          ratified spec + decision records
 ```
 
+- [Work plan](WORK_PLAN.md) tracks the current backlog and review queue.
+- [Work log](WORK_LOG.md) records merged pull requests and closed issues.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
