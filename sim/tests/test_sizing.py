@@ -199,6 +199,10 @@ def test_build_shortlist_and_append_record_on_verified_synthetic_units(tmp_path,
     assert record["proposed"]["fine_minus_nominal"] == dict(efficiency=0, ripple_vpp=0, peak_abs_vgs_v=0)
     assert record["sweep"]["points"][0]["baseline_ok"]
     assert "Driver load for issue #6" in path.with_name("summary.md").read_text()
+    # A rejected finalist is not proposed, but its measured load is still handed off.
+    rejected = sizing.markdown({**record, "proposed": None})
+    assert "No size proposal" in rejected and "not a proposed size" in rejected
+    assert "test-only" in rejected  # job ID provenance
 
     coarse = sizing.Point(size)
     target = work / f"{size.name}_cap_typ" / "out" / coarse.name / "wave.dat"

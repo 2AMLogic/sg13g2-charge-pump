@@ -6,6 +6,41 @@ def size_label(size):
     return f"{10*n} / {25*n} µm, {size['units_per_side']} units/phase, {size['mhz']} MHz"
 
 
+def driver_load(finalist):
+    lines = ["| Nominal phase | Rail (V) | MHz | Average source (mA) | Loaded peak source / sink (mA) "
+             "| Effective switched C (pF) |", "|---|---:|---:|---:|---:|---:|"]
+    for phase, p in finalist["nominal_phases"].items():
+        lines.append(f"| {phase} | {p['rail_v']:.3f} | {p['frequency_hz']/1e6:g} "
+                     f"| {1e3*p['average_source_a']:.3f} "
+                     f"| {1e3*p['peak_source_a']:.2f} / {1e3*p['peak_sink_a']:.2f} "
+                     f"| {1e12*p['effective_switched_f']:.2f} |")
+    lines += ["", "Corner maxima use a rail of min(VIN, 3.0 V), so 2.97 to 3.0 V, at the same frequency. "
+              "Transient peaks cover startup to shutdown.", "",
+              "| Phase | Largest value across corners | Value | Corner point |", "|---|---|---:|---|"]
+    for phase, maxima in finalist["driver_maxima"].items():
+        for field, item in maxima.items():
+            scale, unit = (1e12, "pF") if field.endswith("_f") else (1e3, "mA")
+            lines.append(f"| {phase} | {field} | {scale*item['value']:.3f} {unit} | `{item['point']}` |")
+    return lines
+
+
+def stress_failures(data, size):
+    """One row per device pair that broke a published bound in this size's corner grid."""
+    found = {}
+    for group, run in data["corner_runs"].items():
+        for r in run["points"]:
+            if r.get("size") != size:
+                continue
+            for k in r.get("stress", ()):
+                if k["status"] == "FAIL":
+                    found.setdefault((k["device"], k["pair"]), []).append((k["peak_v"], r["id"]))
+    lines = ["| Device | Pair | Failing points | Largest peak (V) | Corner point |", "|---|---|---:|---:|---|"]
+    for (device, pair), hits in sorted(found.items()):
+        peak, point = max(hits)
+        lines.append(f"| {device} | {pair} | {len(hits)} | {peak:.4f} | `{point}` |")
+    return lines if found else ["No device pair broke a published bound."]
+
+
 def markdown(data):
     lines = ["# Doubler sizing at 10 mA", "",
              "Clock rail min(VIN, 3.0 V), ideal 2 nF output capacitor, 0 Ω ESR. "
@@ -22,20 +57,7 @@ def markdown(data):
         lines += [f"Proposed NMOS / PMOS width per device, flying bank and clock: **{size_label(chosen['size'])}**. "
                   f"Lowest measured efficiency across the grid is {100*chosen['worst_efficiency']:.2f}% "
                   f"at `{chosen['worst_efficiency_point']}`. "
-                  "Stress checks with open bounds remain INCOMPLETE.", "",
-                  "## Driver load for issue #6", "",
-                  "| Nominal phase | Rail (V) | MHz | Average source (mA) | Loaded peak source / sink (mA) "
-                  "| Effective switched C (pF) |", "|---|---:|---:|---:|---:|---:|"]
-        for phase, p in chosen["nominal_phases"].items():
-            lines.append(f"| {phase} | {p['rail_v']:.3f} | {p['frequency_hz']/1e6:g} "
-                         f"| {1e3*p['average_source_a']:.3f} "
-                         f"| {1e3*p['peak_source_a']:.2f} / {1e3*p['peak_sink_a']:.2f} "
-                         f"| {1e12*p['effective_switched_f']:.2f} |")
-        lines += ["", "| Phase | Largest value across corners | Value | Corner point |", "|---|---|---:|---|"]
-        for phase, maxima in chosen["driver_maxima"].items():
-            for field, item in maxima.items():
-                scale, unit = (1e12, "pF") if field.endswith("_f") else (1e3, "mA")
-                lines.append(f"| {phase} | {field} | {scale*item['value']:.3f} {unit} | `{item['point']}` |")
+                  "Stress checks with open bounds remain INCOMPLETE."]
     else:
         lines += ["**No size proposal from this record.** See control deviations, exclusions and corner coverage below."]
     rows = data["sweep"]["points"]
@@ -78,6 +100,12 @@ def markdown(data):
             d = s["fine_minus_nominal"]
             lines.append(f"  Half-step deltas: {100*d['efficiency']:+.4f} percentage points, "
                          f"{1e3*d['ripple_vpp']:+.3f} mVpp, {1e3*d['peak_abs_vgs_v']:+.3f} mV peak |Vgs|.")
+    for s in data["finalists"]:
+        lines += ["", f"### Stress failures: {size_label(s['size'])}", "", *stress_failures(data, s["size"])]
+        if "driver_maxima" in s and "nominal_phases" in s:
+            status = "proposed size" if s == data["proposed"] else "measured finalist, not a proposed size"
+            lines += ["", f"### Driver load for issue #6: {size_label(s['size'])} ({status})", "", *driver_load(s)]
+    lines += ["", "## Corner coverage", ""]
     for group, run in data["corner_runs"].items():
         scored = [r for r in run["points"] if "unscored" not in r]
         off_temp = sum(any(k["status"] == "OFF_TEMPERATURE" for k in r["stress"]) for r in scored)
@@ -85,4 +113,15 @@ def markdown(data):
                      f"{sum(r['verdict']=='FAIL' for r in scored)} FAIL, "
                      f"{sum(r['verdict']=='INCOMPLETE' for r in scored)} INCOMPLETE. "
                      f"{off_temp} points contain OFF_TEMPERATURE device checks.")
+    lines += ["", "## Batch provenance", "",
+              "Deck, waveform and input hashes for each point are in [points.json](points.json).", "",
+              "| Request | Job ID | ngspice | klt client / runner | PDK | Worker PDK stamp | Report SHA-256 |",
+              "|---" * 7 + "|"]
+    for group, run in [("sweep", data["sweep"]), *data["corner_runs"].items()]:
+        b = run["batch"]
+        lines.append(f"| `{group}` | `{b['job_id']}` | {b['engine_version']} "
+                     f"| {b['client_klt_version']} / {b['runner_klt_version']} "
+                     f"| {b['worker_pdk']['variant']} {b['client_pdk_version']} "
+                     f"| `{str(b['worker_pdk']['stamp_sha256'])[:12]}` ({b['pdk_stamp_comparison']['status']}) "
+                     f"| `{b['report_sha256']}` |")
     return "\n".join(lines) + "\n"
