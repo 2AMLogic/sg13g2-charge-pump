@@ -50,3 +50,4 @@ The 0.3 V forward-junction screen is exploratory. Signed terminal voltages
 are interpolated linearly between solver samples to estimate total time
 above a threshold. The record marks a lower limit when the final sample
 still exceeds it. Missing or unverifiable units appear as `UNSCORED`.
+The reading is in [`design/topology-selection.md`](../../design/topology-selection.md).
