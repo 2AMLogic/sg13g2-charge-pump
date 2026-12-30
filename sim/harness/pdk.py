@@ -165,9 +165,9 @@ class Pdk:
         for marker in ("SOURCES", ".fetched-version"):
             candidate = self.path / marker
             if candidate.is_file():
-                text = candidate.read_text().strip()
-                if text:
-                    return text.splitlines()[0].strip()
+                revision = revision_line(candidate.read_text())
+                if revision:
+                    return revision
         return "unknown"
 
     def provenance(self) -> dict:
@@ -178,6 +178,12 @@ class Pdk:
             "version": self.version,
             "discovered_via": self.source,
         }
+
+
+def revision_line(text: str) -> str:
+    """The revision a ``SOURCES``-style marker names: its first nonempty line."""
+    stripped = text.strip()
+    return stripped.splitlines()[0].strip() if stripped else ""
 
 
 def _expand(path: str) -> Path:
