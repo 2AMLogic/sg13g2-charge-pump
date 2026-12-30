@@ -5,3 +5,5 @@ No xschem schematic yet.
 - [`candidates/`](candidates/): netlist fragments of the pump topologies under
   comparison. They are study circuits with ideal drivers, not the design.
 - [`topology-selection.md`](topology-selection.md): what the comparison found.
+- [`doubler-sizing.md`](doubler-sizing.md): sizing of the doubler at 10 mA. No size is
+  proposed yet; both finalists overstress the NMOS gates at some corners.
