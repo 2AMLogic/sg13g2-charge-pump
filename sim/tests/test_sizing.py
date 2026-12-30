@@ -208,7 +208,21 @@ def test_build_shortlist_and_append_record_on_verified_synthetic_units(small_stu
     assert record["proposed"]["size"] == vars(size)
     assert record["proposed"]["fine_minus_nominal"] == dict(efficiency=0, ripple_vpp=0, peak_abs_vgs_v=0)
     assert record["sweep"]["points"][0]["baseline_ok"]
-    assert "Driver load for issue #6" in path.with_name("summary.md").read_text()
+    summary = path.with_name("summary.md").read_text()
+    assert "Driver load for issue #6" in summary
+    assert "re-rendered" not in summary
+
+    # An archived record keeps the renderer hash from collection on replay.
+    source = "sim/topology/sizing_report.py"
+    current_hash = sizing.topology.sha(sizing.topology.REPO / source)
+    collection_hash = hashlib.sha256(b"earlier renderer").hexdigest()
+    archived = {**record, "sources_sha256": {**record["sources_sha256"], source: collection_hash}}
+    replay = sizing.markdown(archived)
+    assert "re-rendered" in replay
+    assert f"with `sizing_report.py` (SHA-256 `{current_hash}`)" in replay
+    assert f"renderer used at collection (SHA-256 `{collection_hash}`)" in replay
+    assert archived["sources_sha256"][source] == collection_hash
+
     # A rejected finalist is not proposed, but its measured load is still handed off.
     rejected = sizing.markdown({**record, "proposed": None})
     assert "No size proposal" in rejected and "not a proposed size" in rejected

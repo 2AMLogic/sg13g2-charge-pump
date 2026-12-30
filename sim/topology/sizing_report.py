@@ -1,5 +1,8 @@
 """Readable design handoff beside the complete, machine-readable point record."""
 
+from hashlib import sha256
+from pathlib import Path
+
 
 def size_label(size):
     n = size["nmos_fingers"]
@@ -78,6 +81,12 @@ def markdown(data):
              "priced at the rail voltage, not at VIN. "
              "The [method](../../sizing.md) defines the screens and the charge and power meters. "
              "[Full points, per-device checks and source hashes](points.json)", ""]
+    collection_hash = data["sources_sha256"]["sim/topology/sizing_report.py"]
+    renderer_hash = sha256(Path(__file__).read_bytes()).hexdigest()
+    if renderer_hash != collection_hash:
+        lines += ["This summary was re-rendered from the saved `points.json` with `sizing_report.py` "
+                  f"(SHA-256 `{renderer_hash}`). The `sources_sha256` entry for that file identifies "
+                  f"the renderer used at collection (SHA-256 `{collection_hash}`).", ""]
     chosen = data["proposed"]
     if chosen:
         lines += [f"Proposed NMOS / PMOS width per device, flying bank and clock: **{size_label(chosen['size'])}**. "
