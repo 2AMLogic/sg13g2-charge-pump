@@ -317,7 +317,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except DuplicateArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if not args.no_write and not _subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
+    if not args.no_write and not _subset_reason_ok(tb, points, args.subset_reason):
         return 2
     args.supersedes = (args.supersedes or "").strip()
     if not args.no_write and not _supersedes_ok(tb, args.supersedes):
@@ -407,7 +407,7 @@ def _simulate_and_record(
     record = build_record(
         tb, pdk, points, results, ngspice, SIM_DIR.parent, record_id,
         started.isoformat(), wall_seconds, claim=args.claim or tb.claim,
-        supersedes=args.supersedes or "", subset_reason=getattr(args, "subset_reason", ""),
+        supersedes=args.supersedes or "", subset_reason=args.subset_reason,
         git=git, toolchain=tc_summary, evidence_dir=log_dir, raw_evidence=raw_evidence,
     )
     # The record already carries the run's one analysis (build_record ran
