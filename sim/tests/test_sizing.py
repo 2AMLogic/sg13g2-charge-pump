@@ -144,12 +144,16 @@ def test_shutdown_spike_fails_stress_even_with_settled_loaded_output(tmp_path):
     assert "device stress" in row["excluded"]
 
 
-def measured_group(work, points):
+def measured_group(work, points, *, missing_waves=(), shutdown_spikes=None):
     """Synthetic worker files for the recorder contract, in pytest scratch only."""
     units = []
     refs = {r["id"]: r for r in json.loads(sizing.BASELINE.read_text())["points"]}
     _, nodes = sizing.topology.plan("doubler")
     for p in points:
+        deck_hash = sizing.topology.sha(work / (p.name + ".cir"))
+        units.append({"id": p.name, "status": "pass", "deck_sha256": deck_hash})
+        if p in missing_waves:
+            continue
         unit_dir = work / "out" / p.name
         unit_dir.mkdir(parents=True)
         wave = unit_dir / "wave.dat"
@@ -164,10 +168,10 @@ def measured_group(work, points):
             t = [i*p.period_ns*0.5e-9 for i in range(round(2*p.stop_ns/p.period_ns))]
             t.append(p.stop_ns * 1e-9)
             v = signals(t)
+            if shutdown_spikes and p in shutdown_spikes:
+                v["b"][-1] = shutdown_spikes[p]
             columns = [v[n] for n in (*nodes, *meter.CURRENTS)]
         write_wave(wave, t, columns)
-        deck_hash = sizing.topology.sha(work / (p.name + ".cir"))
-        units.append({"id": p.name, "status": "pass", "deck_sha256": deck_hash})
         hashes = {"key": {"deck_sha256": deck_hash, "inputs": {s.name: sizing.topology.sha(s) for s in p.inputs}},
                   "output_sha256": {"wave.dat": sizing.topology.sha(wave)}}
         (unit_dir / "unit.json").write_text(json.dumps(hashes))
@@ -176,7 +180,8 @@ def measured_group(work, points):
     (work / "report.json").write_text(json.dumps({"units": units, "environment": environment}))
 
 
-def test_build_shortlist_and_append_record_on_verified_synthetic_units(tmp_path, monkeypatch):
+@pytest.fixture
+def small_study(tmp_path, monkeypatch):
     pdk = mock_pdk(tmp_path)
     pdk.path.mkdir()
     (pdk.path / ".fetched-version").write_text("0.3.0\n")
@@ -188,10 +193,15 @@ def test_build_shortlist_and_append_record_on_verified_synthetic_units(tmp_path,
     sizing.study("build", work, pdk)
     measured_group(work / "sweep", sizing.sweep_points())
     sizing.study("corners", work, pdk)
+    monkeypatch.setattr(sizing, "RECORDS", tmp_path / "records")
+    return size, pdk, work
+
+
+def test_build_shortlist_and_append_record_on_verified_synthetic_units(small_study):
+    size, pdk, work = small_study
     for mim in sizing.CAP_CORNERS:
         measured_group(work / f"{size.name}_{mim}", sizing.corner_points(size, mim))
 
-    monkeypatch.setattr(sizing, "RECORDS", tmp_path / "records")
     sizing.study("record", work, pdk)
     path, = sizing.RECORDS.glob("*/points.json")
     record = json.loads(path.read_text())
@@ -217,3 +227,63 @@ def test_build_shortlist_and_append_record_on_verified_synthetic_units(tmp_path,
     report_path.write_text(json.dumps(report))
     with pytest.raises(ValueError, match="verified ngspice batch job"):
         sizing.collect(work / "sweep", pdk, sizing.sweep_points())
+
+
+@pytest.mark.parametrize("missing_mims", [sizing.CAP_CORNERS, ("cap_bcs",)])
+def test_record_reports_missing_stress_coverage(small_study, missing_mims):
+    size, pdk, work = small_study
+    for mim in sizing.CAP_CORNERS:
+        points = sizing.corner_points(size, mim)
+        measured_group(work / f"{size.name}_{mim}", points,
+                       missing_waves=points if mim in missing_mims else ())
+
+    sizing.study("record", work, pdk)
+    path, = sizing.RECORDS.glob("*/points.json")
+    record = json.loads(path.read_text())
+    assert record["proposed"] is None
+    summary = path.with_name("summary.md").read_text()
+    measured = len(sizing.CAP_CORNERS) - len(missing_mims)
+    assert f"Stress measured at {measured}/3 grid corners." in summary
+    if measured:
+        assert "Stress is unknown at the remaining grid corners." in summary
+        assert "No device pair broke a published bound in the measured grid corners." in summary
+    else:
+        assert "Stress is unknown across the grid." in summary
+        assert "No device pair broke a published bound" not in summary
+        assert "Half-step repeat stress is unknown" in summary
+        assert "Half-step repeat: UNSCORED." in summary
+
+
+@pytest.mark.parametrize("coarse_fails", [False, True])
+def test_record_separates_half_step_stress_failures(small_study, coarse_fails):
+    size, pdk, work = small_study
+    fine = sizing.Point(size, fine=True)
+    coarse = sizing.Point(size, mim="cap_bcs")
+    spikes = {fine: 9.0}
+    if coarse_fails:
+        spikes[coarse] = 8.0
+    for mim in sizing.CAP_CORNERS:
+        measured_group(work / f"{size.name}_{mim}", sizing.corner_points(size, mim),
+                       shutdown_spikes=spikes)
+
+    sizing.study("record", work, pdk)
+    path, = sizing.RECORDS.glob("*/points.json")
+    record = json.loads(path.read_text())
+    assert record["proposed"] is None
+    summary = path.with_name("summary.md").read_text()
+    stress = summary.split("### Stress failures:", 1)[1].split("## Corner coverage", 1)[0]
+    grid, repeat = stress.split("Half-step repeat", 1)
+    assert "Stress measured at 3/3 grid corners." in grid
+    assert fine.name not in grid
+    if coarse_fails:
+        assert "Grid corners with a published-bound violation: 1." in grid
+        for device in ("xmn1", "xmn2"):
+            assert f"| {device} | vgs | 1 | 5.0000 | `{coarse.name}` |" in grid
+    else:
+        assert "No device pair broke a published bound in the measured grid corners." in grid
+        assert "| xmn" not in grid
+    assert f"`{fine.name}` has stress verdict `FAIL`." in repeat
+    for device in ("xmn1", "xmn2"):
+        assert f"| {device} | vgs | 6.0000 |" in repeat
+    assert f"`{size.name}_cap_typ`: 1/1 grid points scored, 0 FAIL, 1 INCOMPLETE." in summary
+    assert "Half-step repeat: FAIL." in summary

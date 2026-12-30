@@ -25,20 +25,46 @@ def driver_load(finalist):
 
 
 def stress_failures(data, size):
-    """One row per device pair that broke a published bound in this size's corner grid."""
+    """Report measured grid coverage and violations, then the half-step repeat."""
+    points = [r for run in data["corner_runs"].values() for r in run["points"] if r["size"] == size]
+    grid = [r for r in points if not r["fine"]]
+    measured = [r for r in grid if "unscored" not in r and r.get("stress")]
+    lines = [f"Stress measured at {len(measured)}/{len(grid)} grid corners.", ""]
+    if not measured:
+        lines.append("Stress is unknown across the grid.")
+    elif len(measured) < len(grid):
+        lines += ["Stress is unknown at the remaining grid corners.", ""]
+
     found = {}
-    for group, run in data["corner_runs"].items():
-        for r in run["points"]:
-            if r.get("size") != size:
-                continue
-            for k in r.get("stress", ()):
-                if k["status"] == "FAIL":
-                    found.setdefault((k["device"], k["pair"]), []).append((k["peak_v"], r["id"]))
-    lines = ["| Device | Pair | Failing points | Largest peak (V) | Corner point |", "|---|---|---:|---:|---|"]
-    for (device, pair), hits in sorted(found.items()):
-        peak, point = max(hits)
-        lines.append(f"| {device} | {pair} | {len(hits)} | {peak:.4f} | `{point}` |")
-    return lines if found else ["No device pair broke a published bound."]
+    for r in measured:
+        for k in r["stress"]:
+            if k["status"] == "FAIL":
+                found.setdefault((k["device"], k["pair"]), {})[r["id"]] = k["peak_v"]
+    if found:
+        failed_points = {point for hits in found.values() for point in hits}
+        lines += [f"Grid corners with a published-bound violation: {len(failed_points)}.", "",
+                  "| Device | Pair | Failing grid points | Largest peak (V) | Corner point |",
+                  "|---|---|---:|---:|---|"]
+        for (device, pair), hits in sorted(found.items()):
+            peak, point = max((voltage, point_id) for point_id, voltage in hits.items())
+            lines.append(f"| {device} | {pair} | {len(hits)} | {peak:.4f} | `{point}` |")
+    elif measured:
+        lines.append("No device pair broke a published bound in the measured grid corners.")
+
+    lines.append("")
+    repeat = next((r for r in points if r["fine"]), None)
+    if repeat is None or "unscored" in repeat or not repeat.get("stress"):
+        lines.append("Half-step repeat stress is unknown (no measurement).")
+    else:
+        lines.append(f"Half-step repeat `{repeat['id']}` has stress verdict `{repeat['verdict']}`.")
+        failures = [k for k in repeat["stress"] if k["status"] == "FAIL"]
+        if failures:
+            lines += ["", "| Device | Pair | Peak (V) |", "|---|---|---:|"]
+            for k in failures:
+                lines.append(f"| {k['device']} | {k['pair']} | {k['peak_v']:.4f} |")
+        else:
+            lines.append("No device pair broke a published bound in the repeat.")
+    return lines
 
 
 def markdown(data):
@@ -107,12 +133,16 @@ def markdown(data):
             lines += ["", f"### Driver load for issue #6: {size_label(s['size'])} ({status})", "", *driver_load(s)]
     lines += ["", "## Corner coverage", ""]
     for group, run in data["corner_runs"].items():
-        scored = [r for r in run["points"] if "unscored" not in r]
+        grid = [r for r in run["points"] if not r["fine"]]
+        scored = [r for r in grid if "unscored" not in r]
         off_temp = sum(any(k["status"] == "OFF_TEMPERATURE" for k in r["stress"]) for r in scored)
-        lines.append(f"- `{group}`: {len(scored)}/{len(run['points'])} scored, "
+        lines.append(f"- `{group}`: {len(scored)}/{len(grid)} grid points scored, "
                      f"{sum(r['verdict']=='FAIL' for r in scored)} FAIL, "
                      f"{sum(r['verdict']=='INCOMPLETE' for r in scored)} INCOMPLETE. "
                      f"{off_temp} points contain OFF_TEMPERATURE device checks.")
+        for r in (r for r in run["points"] if r["fine"]):
+            verdict = "UNSCORED" if "unscored" in r else r["verdict"]
+            lines.append(f"  Half-step repeat: {verdict}.")
     lines += ["", "## Batch provenance", "",
               "Deck, waveform and input hashes for each point are in [points.json](points.json).", "",
               "| Request | Job ID | ngspice | klt client / runner | PDK | Worker PDK stamp | Report SHA-256 |",

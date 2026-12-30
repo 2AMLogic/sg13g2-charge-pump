@@ -63,10 +63,17 @@ Each finalist requests 135 PVT/MIM points and a half-step nominal repeat. Deltas
 
 ### Stress failures: 500 / 1250 µm, 150 units/phase, 25 MHz
 
-| Device | Pair | Failing points | Largest peak (V) | Corner point |
+Stress measured at 135/135 grid corners.
+
+Grid corners with a published-bound violation: 47.
+
+| Device | Pair | Failing grid points | Largest peak (V) | Corner point |
 |---|---|---:|---:|---|
 | xmn1 | vgs | 47 | 3.5687 | `n50_c150_f25_ss_125c_3.63v_cap_bcs` |
 | xmn2 | vgs | 47 | 3.5687 | `n50_c150_f25_ss_125c_3.63v_cap_bcs` |
+
+Half-step repeat `n50_c150_f25_tt_27c_3.30v_cap_typ_fine` has stress verdict `INCOMPLETE`.
+No device pair broke a published bound in the repeat.
 
 ### Driver load for issue #6: 500 / 1250 µm, 150 units/phase, 25 MHz (measured finalist, not a proposed size)
 
@@ -90,10 +97,17 @@ Corner maxima use a rail of min(VIN, 3.0 V), so 2.97 to 3.0 V, at the same frequ
 
 ### Stress failures: 1000 / 2500 µm, 100 units/phase, 25 MHz
 
-| Device | Pair | Failing points | Largest peak (V) | Corner point |
+Stress measured at 135/135 grid corners.
+
+Grid corners with a published-bound violation: 24.
+
+| Device | Pair | Failing grid points | Largest peak (V) | Corner point |
 |---|---|---:|---:|---|
 | xmn1 | vgs | 24 | 3.4646 | `n100_c100_f25_ss_125c_3.63v_cap_bcs` |
 | xmn2 | vgs | 24 | 3.4646 | `n100_c100_f25_ss_125c_3.63v_cap_bcs` |
+
+Half-step repeat `n100_c100_f25_tt_27c_3.30v_cap_typ_fine` has stress verdict `INCOMPLETE`.
+No device pair broke a published bound in the repeat.
 
 ### Driver load for issue #6: 1000 / 2500 µm, 100 units/phase, 25 MHz (measured finalist, not a proposed size)
 
@@ -117,12 +131,14 @@ Corner maxima use a rail of min(VIN, 3.0 V), so 2.97 to 3.0 V, at the same frequ
 
 ## Corner coverage
 
-- `n50_c150_f25_cap_typ`: 46/46 scored, 16 FAIL, 30 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
-- `n50_c150_f25_cap_bcs`: 45/45 scored, 23 FAIL, 22 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
-- `n50_c150_f25_cap_wcs`: 45/45 scored, 8 FAIL, 37 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
-- `n100_c100_f25_cap_typ`: 46/46 scored, 7 FAIL, 39 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
-- `n100_c100_f25_cap_bcs`: 45/45 scored, 15 FAIL, 30 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
-- `n100_c100_f25_cap_wcs`: 45/45 scored, 2 FAIL, 43 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
+- `n50_c150_f25_cap_typ`: 45/45 grid points scored, 16 FAIL, 29 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
+  Half-step repeat: INCOMPLETE.
+- `n50_c150_f25_cap_bcs`: 45/45 grid points scored, 23 FAIL, 22 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
+- `n50_c150_f25_cap_wcs`: 45/45 grid points scored, 8 FAIL, 37 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
+- `n100_c100_f25_cap_typ`: 45/45 grid points scored, 7 FAIL, 38 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
+  Half-step repeat: INCOMPLETE.
+- `n100_c100_f25_cap_bcs`: 45/45 grid points scored, 15 FAIL, 30 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
+- `n100_c100_f25_cap_wcs`: 45/45 grid points scored, 2 FAIL, 43 INCOMPLETE. 30 points contain OFF_TEMPERATURE device checks.
 
 ## Batch provenance
 
