@@ -2,6 +2,8 @@
 
 Clock rail min(VIN, 3.0 V), ideal 2 nF output capacitor, 0 Ω ESR. Ripple is peak to peak over eight loaded periods. Area is flying plate area only. Internal driver, level-shifter, oscillator and regulator losses are excluded. Each phase's rail charge is Q+ = ∫max(i, 0) dt, with no energy returned on a falling edge. Clock-rail current is ΣQ+ over the window duration. Efficiency is Pload / (VIN input power + rail voltage × clock-rail current): the clock current is priced at the rail voltage, not at VIN. The [method](../../sizing.md) defines the screens and the charge and power meters. [Full points, per-device checks and source hashes](points.json)
 
+This summary was re-rendered from the saved `points.json` with `sizing_report.py` (SHA-256 `8e1d4ad3cfe779fc1d318817b361ae08323e80f0aa93c869ba892207d8c441d6`). The `sources_sha256` entry for that file identifies the renderer used at collection (SHA-256 `fa1b35dde2e83a08038bcd1dd1b09031b762cc0cf30213a39b3e854afb8f2cc2`).
+
 **No size proposal from this record.** See control deviations, exclusions and corner coverage below.
 
 ## Baseline reproduction

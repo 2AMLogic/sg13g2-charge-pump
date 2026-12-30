@@ -60,6 +60,11 @@ candidate and was not rerun against these numbers.
 
 ## Run notes
 
+The summary was re-rendered from the unchanged `points.json` to report grid
+failures and half-step repeats separately. It uses `sizing_report.py` from
+`5d513a7` (SHA-256 `8e1d4ad3cfe779fc1d318817b361ae08323e80f0aa93c869ba892207d8c441d6`).
+The source hashes in `points.json` identify the files used at collection in `903e9d5`.
+
 The accepted job IDs, PDK identity and hashes are in the summary. Other submits
 produced no data used here: capacity refusals, and a full root disk on the
 submitting host that stopped three launches and one output download. That
