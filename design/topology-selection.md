@@ -78,7 +78,7 @@ the startup forward bias is dealt with.
 
 The #5 control assumes a live clock, a sink at `VIN` and enough time for its
 discharge switch to act. Record
-[`20261230-024350-a52ee5e-sequencing`](../sim/topology/records/20261230-024350-a52ee5e-sequencing.md)
+[`20261230-025952-eda7830-sequencing`](../sim/topology/records/20261230-025952-eda7830-sequencing.md)
 removes those assumptions: five corners, clock limit 3.0 V, all 45 units
 scored, and the control matching the #5 record. Every fault after startup
 begins at **no load**.

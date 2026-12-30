@@ -54,9 +54,11 @@ worker's own PDK release is absent or is not the pin, or when two samples are
 further apart than the deck's maximum step.
 The reading is in [`design/topology-selection.md`](../../design/topology-selection.md).
 
-Record `20261230-024350-a52ee5e-sequencing` supersedes
-`20261230-022747-051bb92-sequencing`. The earlier recorder kept neither the
-worker's PDK release nor checked sample gaps. The new one was made from the
-same batch job (`klt-sim-179d4b2b183f`), collected again with `--attach`, and
-all 45 points are unchanged. Its `client_klt_version` is that of the
-collecting client, not the submitting one.
+Record `20261230-025952-eda7830-sequencing` supersedes
+`20261230-024350-a52ee5e-sequencing`, which superseded
+`20261230-022747-051bb92-sequencing`. The first recorder kept neither the
+worker's PDK release nor checked sample gaps. The second did not read a
+`SOURCES` worker stamp by the project's revision rule. Both later records were
+made from the same batch job (`klt-sim-179d4b2b183f`), collected again with
+`--attach`, and all 45 points are unchanged. Their `client_klt_version` is that
+of the collecting client, not the submitting one.
