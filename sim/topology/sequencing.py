@@ -285,7 +285,8 @@ Batch job `{meta['job_id']}`. The companion JSON gives the stimulus cards, hashe
 ## Stimuli and model
 
 The ideal 50 MHz complementary clocks have 0.5 ns edges and 1 Ω series drive.
-Their high level is the envelope times min(VIN, 3.0 V), including when VIN floats.
+Their high level is the envelope times min(VIN, 3.0 V), including when VIN floats,
+so grounding VIN also takes both clocks to 0. The ideal clock sources draw no current from VIN.
 The supply, tracking rail, 2 nF output capacitor and switched 10 mA load are ideal.
 The load ramps on at 1.60–1.65 µs and off at 2.40–2.45 µs. A 10 MΩ leak remains throughout.
 The flying capacitors include the #5 plate parasitic estimate. Latch-up and parasitic
@@ -296,12 +297,14 @@ bipolar conduction remain unverified by these simulations.
 | control | VIN rises 0–0.2. Clocks soft-start 0.2–1.2 and soft-stop 3–3.5. The 200 Ω path to VIN closes at ~3.556. VIN ramps to ground at 4–4.4. |
 | fast_ramp | Control with a 2 ns VIN rise from a discharged circuit. |
 | no_discharge | Control with the discharge branch removed. |
-| vin_grounded | After normal startup, drive VIN to 0 at 3.005–3.015 and hold it there. Keep switching at full envelope. |
-| vin_disconnected | After normal startup, open the feed switch at 3.0055 (0.01 Ω on, 1 TΩ off). VIN floats. Keep switching at full envelope. |
+| vin_grounded | After normal startup, drive VIN to 0 at 3.005–3.015 and hold it there. The envelope stays on; the clock level falls to 0 with VIN. |
+| vin_disconnected | After normal startup, open the feed switch at 3.0055 (0.01 Ω on, 1 TΩ off). VIN floats. Clocks keep switching; they do not discharge VIN. |
 | clk_held_high / clkb_held_high | After normal startup, latch the phase already high at 3.005 / 3.015. Hold it at the limited rail and the opposite driver at 0. VIN stays driven. |
 | restart | After normal startup, VIN and the clock envelope fall at 3.005–3.015. Ground VIN for 40 ns, then raise it at 3.055–3.255. Clocks soft-start at 3.255–4.255. |
 
 Only control and fast_ramp include the discharge switch. Each run ends at 4.6 µs.
+Every event after startup therefore begins at no load: the 10 mA load is already off.
+An outage or a stopped clock under load was not simulated.
 
 ## Corner results
 
