@@ -44,7 +44,8 @@ DISCHARGED_V = 0.1      # proposed discharge threshold
 FALL_US = 0.01          # 10 ns supply and enable falls
 REGULATION_EVENT_US = 76.0
 REGULATION_MAXSTEP_NS = 0.5
-FORWARD_LEAK_WINDOWS_US = ((25, 30), (80, 90), (90, 100))
+FORWARD_LEAK_CASE = "leak_in_out_long"
+FORWARD_LEAK_WINDOWS_US = ((25, 30), (90, 100), (480, 490), (490, 500))
 REVERSE_LEAK_WINDOWS_US = ((25, 27.5), (27.5, 30))
 # The review varied the start as well as the solver step to reproduce the
 # vulnerable pre-fall phase at each resolution.
@@ -89,7 +90,7 @@ class Run:
     @property
     def stop_us(self):
         return {"long_off": 100, "clk_high": 14, "clkb_high": 14, "vin_slow": 18, "fast_ramp": 10,
-                "current": 200, "vin_disc": 40, "disc_restart": 55, "early_fall": 10, "leak_in_out": 100, "leak_out_in": 30, "held_out_cold": 12,
+                "current": 200, "vin_disc": 40, "disc_restart": 55, "early_fall": 10, FORWARD_LEAK_CASE: 500, "leak_out_in": 30, "held_out_cold": 12,
                 "after_disable_fall": 201}.get(self.case, 14)
 
     @property
@@ -107,7 +108,7 @@ class Run:
         if self.case in PHASE_FALLS:
             return PHASE_FALLS[self.case][1]
         # The clock is stopped for nearly all of these long runs.
-        return 2.0 if self.case in ("current", "after_disable_fall", "leak_in_out") else 0.5
+        return 2.0 if self.case in ("current", "after_disable_fall", FORWARD_LEAK_CASE) else 0.5
 
     @property
     def probes(self):
@@ -126,7 +127,7 @@ def runs():
             for vin in (2.97, 3.30, 3.63):
                 yield Run("current", f"{mos}-{temp}-{vin:.2f}")
     for corner in CORNERS:
-        yield Run("leak_in_out", corner)
+        yield Run(FORWARD_LEAK_CASE, corner)
         yield Run("leak_out_in", corner)
     for case in PHASE_FALLS:
         yield Run(case, "ff-27-2.97")
@@ -148,7 +149,7 @@ def supplies(run):
     cut = [(e, vin), (e + f, 0)]
     again = [(e + 0.05, 0), (e + 0.25, vin)]
     case = run.case
-    if case in ("disable", "current", "leak_in_out"):
+    if case in ("disable", "current", FORWARD_LEAK_CASE):
         return up, on + off
     if case in PHASE_FALLS:
         return up + [(run.event_us, vin), (run.event_us + 0.025, 0)], on
@@ -213,8 +214,8 @@ def stimulus(run):
         f"Vilim ilim 0 {load}",
         "Bload load 0 I=v(ilim)*min(max(v(load),0),1)",
     ]
-    if run.case in ("leak_in_out", "leak_out_in", "held_out_cold"):
-        level, at = {"leak_in_out": (0, 16), "leak_out_in": (5.0, 7.9), "held_out_cold": (5.0, 1)}[run.case]
+    if run.case in (FORWARD_LEAK_CASE, "leak_out_in", "held_out_cold"):
+        level, at = {FORWARD_LEAK_CASE: (0, 16), "leak_out_in": (5.0, 7.9), "held_out_cold": (5.0, 1)}[run.case]
         # Connect an ideal source to out. In leak_out_in it takes over at the
         # regulated level, before VIN and EN fall.
         lines += [f"Vhs hs 0 {level}", f"Vhc hc 0 {pwl((0, 0), (at, 0), (at + 0.01, 1))}",
@@ -244,7 +245,7 @@ def plan(run):
     text = circuit(run) + "\n" + stimulus(run)
     devices = soa.inventory(text)
     nodes = set(soa.nodes(devices)) | set(KEY_NODES)
-    if run.case == "leak_in_out":
+    if run.case == FORWARD_LEAK_CASE:
         nodes.add("capout")
     nodes = sorted(nodes)
     return text, devices, nodes
@@ -381,7 +382,7 @@ def clock_resume(time, waves, after):
 
 def leakage(run, time, waves):
     """Measure signed current entering the receiving terminal's clamp."""
-    forward = run.case == "leak_in_out"
+    forward = run.case == FORWARD_LEAK_CASE
     terminal = waves["vhs" if forward else "vinput"]
     windows = FORWARD_LEAK_WINDOWS_US if forward else REVERSE_LEAK_WINDOWS_US
     # I(Rout) accounts for the external output capacitor. Internal storage

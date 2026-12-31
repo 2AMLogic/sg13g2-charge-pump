@@ -79,13 +79,13 @@ def test_restart_rejects_ramp_and_requires_opposite_phase():
 @pytest.mark.parametrize("clamp", [(1.5e-6, False), (0.4e-6, True)])
 def test_forward_leak_uses_output_terminal_and_checks_settling(clamp):
     terminal, settled = clamp
-    time = [s * shutdown.US for s in (0, 25, 27.5, 30, 80, 85, 90, 95, 100)]
+    time = [s * shutdown.US for s in (0, 25, 27.5, 30, 90, 100, 480, 490, 500)]
     zeros = [0] * len(time)
     waves = {"vhs": [terminal, terminal, terminal, terminal, 0.4e-6, 0.4e-6, 0.4e-6,
                      terminal, terminal],
              "viso": [0.07e-6] * len(time), "vdis": [0.05e-6] * len(time), "vdiv": zeros,
              "capout": zeros, "out": zeros, "vin": [3.3] * len(time)}
-    result = shutdown.leakage(shutdown.Run("leak_in_out", "tt27"), time, waves)
+    result = shutdown.leakage(shutdown.Run(shutdown.FORWARD_LEAK_CASE, "tt27"), time, waves)
     assert result["windows"][0]["mean_a"] == pytest.approx(terminal)
     assert result["windows"][0]["isolation_mean_a"] == pytest.approx(0.07e-6)
     assert result["settled"] is settled
