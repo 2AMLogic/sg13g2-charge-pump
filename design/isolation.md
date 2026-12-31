@@ -5,9 +5,9 @@ The [regulated doubler](regulation.md) now disconnects its pump switches from
 is [`regulated/protection.spice`](regulated/protection.spice); the pump with
 its isolated input is [`regulated/pump.spice`](regulated/pump.spice). Issue #36.
 
-**Status:** on the runs below, all 116 required runs complete with zero
-`FAIL`. Verdicts stay `INCOMPLETE` (`OPEN` and `OFF_TEMPERATURE`), and three
-corner points are not the full grid (#37). Numerical limits are proposals for #38.
+The [results](#results) distinguish the verified fault traces from the
+remaining replay and sign-off work. The full corner grid belongs to #37.
+Numerical limits are proposals for #38.
 
 ## Why the input needs a series switch
 
@@ -21,16 +21,28 @@ enough to prevent this: the supply falls in 10 ns and the output holds 10 nF.
 | Part | Devices | Job |
 |---|---|---|
 | Series isolator | `XMiso`, HV PMOS, 10,000 µm | Feeds only the pump switches. Source and body are on the pump side (`vpump`), so the body diode cannot conduct back into `VIN`. |
-| Isolator drive | `XNonEn`, `XNonVin`, `Rgs` 500 kΩ, `Rgon` 100 kΩ | Pulls the gate to 1/6 of `vpump` only while `EN` is high and `uvok` is high. |
+| Isolator drive | `XNonEn`, `XNonVin`, `Rgs` 500 kΩ, `Rgon` 220 kΩ | Pulls the gate to about 31% of `vpump` while `EN` and `uvok` are high. The higher starting level reduces the swing needed to open the switch. |
 | Undervoltage comparator | `XUsense`/`XUref` pair, `XUload`/`XUmir`, `Rsense1/2` 1.1/0.9 MΩ, `Ruo1/2`, `XUfoot` | Compares 0.45·`VIN` with the trimmed reference (trip near 2.33 V). Off while `EN` is low; `uvok` is then held low. |
-| Held rail | `XDhold` (diode-connected HV PMOS), `XChold` (60 MiM units, about 225 pF) | Keeps a copy of `VIN` (less one forward drop) after the supply goes. |
-| Fast turn-off | `XMoff`, HV PMOS, 2,000 µm | Source on the held rail, gate on `VIN`. A fast fall turns it on and it lifts the isolator gate. |
+| Held rail | `XDhold` (diode-connected HV PMOS), `XChold` (100 MiM units, about 375 pF) | Keeps a copy of `VIN` (less one forward drop) after the supply goes. |
+| Fast turn-off | `XMoff`, HV PMOS, 6,500 µm, with the compensated VIN–hold divider | Lifts the isolator gate from the held rail as VIN falls. |
 | Slow turn-off | `XMoff2`, HV PMOS, 20 µm; `XUinv`, `XNng`, `XNngEn` | With `EN` high and `uvok` low, lifts the isolator gate to the held rail. |
 | Output discharge | `XMdis`, HV NMOS, 80 µm; `Rdg` 1 MΩ, `Rdg2` 6 MΩ; `XNdisEn`, `XNdisVin` | Gate at 6/7 of the held rail unless `EN` and `uvok` are both high. |
 | Follower reset | `XReset2`, HV NMOS | Holds the clock-rail follower gate low whenever discharge is on, after the clock rail itself has drained. |
 
 The clock rail, drivers and control stay on `VIN` ahead of the isolator. No
 clock, timer or sustained `VIN` is needed to disconnect or discharge.
+
+The previous gate drive let the pump input follow a falling supply while a
+flying node remained near the charged output. The stronger held-rail pull-up
+and the higher on-state isolator gate voltage shorten this interval. The
+undervoltage comparator uses a 15 kΩ tail resistor and a 100/400 kΩ output
+divider to release the gate pull-down sooner. The two held-rail PMOS gates
+sit at opposite taps of a 2.4/7.2/2.4 MΩ divider. The 15/5/15 MiM units across
+those resistors retain the nominal 80% differential scaling during a rapid
+fall. Device capacitance affects the transient ratios, which are scored at
+the gates. The UV-controlled transistor sits next to each moving protection
+gate, with the EN-controlled device at ground, to reduce capacitive current
+into the external EN pin.
 
 A single NMOS threshold on `VIN`/2 was tried first. It left the isolator on
 during a slow unloaded sag and reached 3.338 V `VGS` (record
@@ -59,6 +71,8 @@ the node states at restart and clock resumption are in the record.
 | Case | Stimulus |
 |---|---|
 | `disable`, `current` | `EN` falls in 10 ns; `VIN` stays. |
+| `vin_phase_*` | 25 ns VIN falls at three solver steps and multiple clock phases at ff, 27 °C, typical MiM, 2.97 V and no load. The record gives the phase voltages immediately before each edge. |
+| `after_disable_fall` | EN falls at 8 µs. After 192 µs of shutdown at 3.63 V, ff, typical MiM and 125 °C, VIN falls to ground in 10 ns. |
 | `vin_zero`, `long_off` | `VIN` falls in 10 ns, `EN` stays high; observed to 14 and 100 µs. |
 | `abrupt` | `VIN` and `EN` fall in 10 ns. |
 | `vin_slow` | `VIN` falls linearly over 5 µs. |
@@ -68,7 +82,7 @@ the node states at restart and clock resumption are in the record.
 | `clk_high`, `clkb_high` | One phase forced high at 8 µs (clock stopped), `VIN` falls at 10 µs. |
 | `fast_ramp` | `VIN` rises in 2 ns with outputs discharged (baseline). |
 | `early_fall` | `VIN` falls at 2 µs, during startup. |
-| `leak_in_out` | After disable, `out` held at 0 V by a source. |
+| `leak_in_out_long` | After disable, the 0 V output clamp connects at 16 µs. Current into the clamp and branch currents are recorded at 25–30, 90–100, 480–490 and 490–500 µs. |
 | `leak_out_in` | `out` held at 5 V by a source from 7.9 µs; `VIN` and `EN` fall at 8 µs. |
 
 On the disconnected node the only bench load is the reference model's 20 µA
@@ -76,57 +90,62 @@ On the disconnected node the only bench load is the reference model's 20 µA
 
 ## Results
 
-Record [`20261231-111624-607b1a6`](../sim/isolation/records/20261231-111624-607b1a6.md)
-is the current circuit: 117 runs submitted, 117 completed.
+Record [`20261231-120145-0131073`](../sim/isolation/records/20261231-120145-0131073.md) scored 53 of 123 planned traces on ngspice 47 and IHP-Open-PDK 0.3.0.
+The other 70 traces are marked `UNSCORED` in this replay.
+No scored required trace exceeded the 3.3 V limit.
+`OPEN` and `OFF_TEMPERATURE` checks remain in the record.
 
-- **Stress.** No `FAIL` on the 116 required runs, including the two #35
-  sequences (`held_out_cold` is the one non-required run). The largest MOS |`VGS`| is 3.113 V (`xmp1`,
-  `clk_high_noload_tt27`), against 3.3 V. The unloaded disconnect at ff, −40 °C
-  now peaks at 2.952 V. The published HV bound is for 27 °C; the −40 and
-  125 °C values are `OFF_TEMPERATURE`, not passes.
-- **Regulation.** Nominal 5.0024 / 4.9743 / 5.0024 V (no load, 10 mA,
-  released) and hot 5.0272 / 4.9948 / 5.0272 V, matching #35.
-- **Disabled branches, 82–84 µs.** Nominal: every branch is below 1 nA and the
-  DC paths are below 1 %. Hot: `vpass` is 1.95 nA (1.96 nA in #35 without
-  protection) and `venable` is 1.02 nA (0.02 nA in #35). The hot screen in #35
-  did not apply the 1 nA criterion. The mean `venable` current is at most 0.007 nA at
-  190–200 µs in the `current` runs. The record gives 1 µs bins from 76 µs.
-- **Junction screen** (exploratory, `OPEN`). The largest excursions are
-  `XDhold` source-body 2.92 V on the 2 ns supply rise, `XMoff`/`XMoff2`
-  1.34 V and `XMiso` 1.07 V on reconnection. The `XDhold` value needs a
-  parasitic bipolar and latch-up review at layout; neither is modeled.
+- **Charged-output supply fall.** The maximum |VGS| across the 5 scored 25 ns fall cases was 3.248 V at ff, 27 °C and 2.97 V.
+- **VIN removed after shutdown.** At ff, 125 °C and 3.63 V, `XDhold` reached 2.719 V and `XMoff` reached 2.170 V. Both retain `OFF_TEMPERATURE`.
+- **Nominal regulation.** Mean VOUT was 5.0024 / 4.9744 / 5.0024 V at no load, 10 mA and load release.
+- **Hot regulation.** Mean VOUT was 5.0272 / 4.9948 / 5.0272 V at no load, 10 mA and load release.
+  In the 82–84 µs window, `venable` peaked at 0.071 nA and `vpass` peaked at 1.946 nA. The hot screen flags the `vpass` exceedance, which was 1.96 nA in #35 before isolation was added.
+- **Nominal no-load restart.** The first confirmed phase rise was at 8.424 µs with EN = 2.5 V and oscillator enable at 1.877 V. VOUT, A and B were 4.816, 4.286 and 4.048 V.
 
-### Proposed limits (for #38; not ratified)
+The recorder verifies the generated deck against the report and unit
+completion, verifies the waveform digest against the unit completion,
+and checks for sample gaps before any measurement. Both #35 runs have
+whole-trace and 76–84 µs per-device rows in the companion TSV. The
+oscillator resumption check requires a clock rail of at least 1 V, external
+EN of at least 2 V, an asserted ring enable, and a rising transition on
+each phase in the same enabled burst.
 
-| Quantity | Measured | Conditions | Proposed |
+### Proposed limits for #38
+
+| Quantity | Replay measurement | Conditions | Proposed |
 |---|---|---|---|
-| Discharge to ≤ 0.1 V after disable | ≤ 4.84 µs | From 4.77–5.11 V, 10 nF, 18 PVT points plus loaded corners | ≤ 10 µs |
-| Residual output | ≤ 3.8 mV at 5–6 µs after `EN` falls; ≤ 17 µV at 182–192 µs | As above | ≤ 10 mV from 10 µs |
-| Isolation leakage, in→out | ≤ 0.073 µA | `VIN` 3.30/3.63 V, `out` 0 V, mean over 25–30 µs | ≤ 0.5 µA |
-| Isolation leakage, out→in (reaching `VIN`) | magnitude ≤ 0.068 µA | `VIN` 0 V, `out` 5 V forced, mean over 25–30 µs | ≤ 0.5 µA |
-| Disabled supply current | 2.24–2.89 µA | `EN` 0 V, no load, `out` discharged, 190–200 µs, 27/125 °C table in the record | ≤ 1 µA (row 7a). **Not met** |
-| Discharge path peak | ≤ 34.2 mA | During the disable transient | ≤ 50 mA |
+| Discharge to ≤ 0.1 V after disable | See the per-run discharge measurements | 10 nF, 0.05 Ω ESR | ≤ 10 µs |
+| Residual output | See the per-run discharge measurements | Same load and capacitor conditions | ≤ 10 mV from 10 µs |
+| Isolation leakage, in→out | 0.053–0.065 µA (settled, 3 corners) | VIN driven, output clamped to 0 V, 490–500 µs | ≤ 0.5 µA |
+| Isolation leakage, out→in | 0.579–4.804 µA (some windows still drifting, 3 corners) | VIN clamped to 0 V, external 5 V source on the output during the off interval, 27.5–30 µs | ≤ 0.5 µA, OPEN |
+| Disabled supply current | See the per-run means | EN = 0 V, no load, output discharged, 190–200 µs | ≤ 1 µA at 27 °C (row 7a, proposed) |
+| Discharge path peak | See the per-run peak current | During the disable transient | ≤ 50 mA |
 
-**Against the [target spec](../spec/target-spec.md):**
+The forward leakage measurement uses the output clamp current. The record
+shows the isolator, discharge path, feedback branch and external capacitor
+currents so the early stored-charge contribution remains visible. The
+reverse test reports current reaching the grounded input source during the
+off interval, including the held-rail circuit. The external 5 V source also
+supplies discharge current through `XMdis`. The record gives this current
+separately.
 
-- Row 7a (`proposed`) asks for ≤ 1 µA from `VIN` at 27 °C. This circuit draws
-  up to 2.77 µA at 27 °C, so it **does not meet the row**, and no looser limit
-  is proposed here. The current is almost all in ideal resistor strings: the
-  2 MΩ `VIN` sense divider and the two 7 MΩ strings on the held rail. Raising
-  them slows the discharge gate and the comparator, which has not been
-  simulated. Row 7a also asks for all five MOS corners; `fs` and `sf` are not run.
-- Row 7b (`proposed`) asks for disable from 5.20 V. These runs start from the
-  regulated 4.77–5.11 V.
-- Row 8 (ratified, |`VGS`| ≤ 3.3 V): no exceedance on the required runs, at
-  three of the 45 grid points.
+Rows 7a and 7b of the [target spec](../spec/target-spec.md) remain proposed.
+Row 7a requires the full set of MOS corners at 27 °C. Row 7b calls for
+disable from 5.20 V, while these runs start from the circuit's regulated
+output. The ratified 3.3 V gate-stress screen applies at every tested
+temperature. Model-dependent verdicts retain the temperature qualification.
 
-The discharge current of an externally held output is separate from leakage:
-`XMdis` sinks 16–32 mA from the 5 V source in the `leak_out_in` runs.
+The isolation decks use `gear`, `itl4=100` and `reltol=3e-4`, with maximum
+steps of 0.5 ns for the usual fault runs and 2 ns for the long current and
+forward leakage runs. The original default `reltol` aborted on stopped-clock
+decks. The #35 regulation sequences keep their solver settings.
 
-Solver settings for the isolation decks are `gear`, `itl4=100`, `reltol=3e-4`
-and a 0.5 ns maximum step (2 ns for `current`). The default `reltol` aborted
-with "timestep too small" on stopped-clock decks. The #35 regulation decks
-keep their own settings.
+For a local replay, build in a fresh directory with
+`python3 sim/isolation/shutdown.py build <workdir> --local`. Run the generated
+requests via `klt sim --backend local-parallel`, with the same `PDK_ROOT` and
+each report written to its `out-<job>/report.json`. Run
+`python3 sim/isolation/shutdown.py record <workdir> --local` to verify and
+score the completions.
 
 ## What the block does not cover
 
@@ -150,7 +169,7 @@ keep their own settings.
 ## Remaining ideal elements and gaps
 
 - All resistors are ideal, with zero tolerance: `Rgs`, `Rgon`, `Rsense1/2`,
-  `Rutail`, `Ruo1/2`, `Ruvn`/`Ruvn2`, `Rng`/`Rng2`, `Rdg`, `Rdg2`. The trip
+  `Rutail`, `Ruo1/2`, `RholdVin/Mid/Rail`, `Ruvn`/`Ruvn2`, `Rng`/`Rng2`, `Rdg`, `Rdg2`. The trip
   point, disabled current and discharge gate level depend on them. So do the
   resistors and reference model listed in
   [regulation.md](regulation.md#circuit-and-assumptions).
@@ -161,7 +180,12 @@ keep their own settings.
 - Stress verdicts stay `INCOMPLETE`: see
   [DR-0002](../spec/decision-records/DR-0002-stress-limits.md).
 
-Records [`20261231-074520-2e7084c`](../sim/isolation/records/20261231-074520-2e7084c.md)
-and [`20261231-093544-b4cf87e`](../sim/isolation/records/20261231-093544-b4cf87e.md)
-are **superseded** by the record above: the first exceeded 3.3 V on the
-discharge gate, the second failed the unloaded disconnect.
+The earlier records remain available as evidence for their circuit
+revisions. The
+[first isolation record](../sim/isolation/records/20261231-074520-2e7084c.md)
+exceeded 3.3 V on the discharge gate. The
+[second isolation record](../sim/isolation/records/20261231-093544-b4cf87e.md)
+failed the unloaded disconnect. The
+[pre-review record](../sim/isolation/records/20261231-111624-607b1a6.md)
+predates the compensated held-rail gate drive, phase and disable-then-cut
+regressions, verified output artifacts, and terminal leakage measurement.
