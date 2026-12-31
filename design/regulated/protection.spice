@@ -58,4 +58,4 @@ XMoff2 gi ng vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=2
 XReset2 drive dg 0 0 sg13_hv_nmos w=8u l=0.6u
 
 Vdis out disd 0
-XMdis disd dg 0 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=5
+XMdis disd dg 0 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=8
