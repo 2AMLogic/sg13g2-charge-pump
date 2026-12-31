@@ -234,7 +234,7 @@ def build(work):
         units.append({"id": name, "deck": f"{name}.cir", "outputs": ["wave.dat"], "timeout_s": 3000})
     request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": units,
                "options": {"max_workers": 8, "ngspice_init": ["set num_threads=1"]},
-               "batch": {"job_timeout_s": 7200}}
+               "batch": {"job_timeout_s": 3600}}
     (work / "request.json").write_text(json.dumps(request, indent=1))
     print(f"{len(units)} decks in {work}")
 
