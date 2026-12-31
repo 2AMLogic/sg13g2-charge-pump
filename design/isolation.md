@@ -104,8 +104,21 @@ is the current circuit: 117 runs submitted, 117 completed.
 | Residual output | ≤ 3.8 mV at 5–6 µs after `EN` falls; ≤ 17 µV at 182–192 µs | As above | ≤ 10 mV from 10 µs |
 | Isolation leakage, in→out | ≤ 0.073 µA | `VIN` 3.30/3.63 V, `out` 0 V, mean over 25–30 µs | ≤ 0.5 µA |
 | Isolation leakage, out→in (reaching `VIN`) | magnitude ≤ 0.068 µA | `VIN` 0 V, `out` 5 V forced, mean over 25–30 µs | ≤ 0.5 µA |
-| Disabled supply current | 2.24–2.89 µA | `EN` 0 V, no load, `out` discharged, 190–200 µs, 27/125 °C table in the record | ≤ 5 µA |
+| Disabled supply current | 2.24–2.89 µA | `EN` 0 V, no load, `out` discharged, 190–200 µs, 27/125 °C table in the record | ≤ 1 µA (row 7a). **Not met** |
 | Discharge path peak | ≤ 34.2 mA | During the disable transient | ≤ 50 mA |
+
+**Against the [target spec](../spec/target-spec.md):**
+
+- Row 7a (`proposed`) asks for ≤ 1 µA from `VIN` at 27 °C. This circuit draws
+  up to 2.77 µA at 27 °C, so it **does not meet the row**, and no looser limit
+  is proposed here. The current is almost all in ideal resistor strings: the
+  2 MΩ `VIN` sense divider and the two 7 MΩ strings on the held rail. Raising
+  them slows the discharge gate and the comparator, which has not been
+  simulated. Row 7a also asks for all five MOS corners; `fs` and `sf` are not run.
+- Row 7b (`proposed`) asks for disable from 5.20 V. These runs start from the
+  regulated 4.77–5.11 V.
+- Row 8 (ratified, |`VGS`| ≤ 3.3 V): no exceedance on the required runs, at
+  three of the 45 grid points.
 
 The discharge current of an externally held output is separate from leakage:
 `XMdis` sinks 16–32 mA from the 5 V source in the `leak_out_in` runs.
