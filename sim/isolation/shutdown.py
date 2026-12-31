@@ -47,7 +47,8 @@ CORNERS = {
     "ffm40": ("mos_ff", "cap_wcs", -40, 3.63),
 }
 FAULTS = ("disable", "vin_zero", "abrupt", "vin_slow", "vin_disc", "restart", "restart_en_held",
-          "restart_fast", "reenable", "clk_high", "clkb_high", "fast_ramp", "long_off", "early_fall")
+          "restart_fast", "reenable", "clk_high", "clkb_high", "fast_ramp", "long_off", "early_fall", "disc_restart")
+RECONNECT_US = 40.0     # the opened feed closes again, after discharge
 EARLY_US = 2.0          # supply lost while the output is still ramping
 PROBES = "vinput venable viso vdis vload vpass vdrivebleed".split()
 KEY_NODES = ("vin", "enable", "out", "a", "b", "vpump", "vdd", "clk", "clkb", "vhold", "dg", "uvok", "gi", "ng", "drive")
@@ -73,7 +74,7 @@ class Run:
     @property
     def stop_us(self):
         return {"long_off": 100, "clk_high": 14, "clkb_high": 14, "vin_slow": 18, "fast_ramp": 10,
-                "current": 200, "vin_disc": 40, "early_fall": 10, "leak_in_out": 30, "leak_out_in": 30, "held_out_cold": 12}.get(self.case, 14)
+                "current": 200, "vin_disc": 40, "disc_restart": 55, "early_fall": 10, "leak_in_out": 30, "leak_out_in": 30, "held_out_cold": 12}.get(self.case, 14)
 
     @property
     def event_us(self):
@@ -83,8 +84,8 @@ class Run:
 
     @property
     def maxstep_ns(self):
-        # 2 ns aborted with "timestep too small" in most disabled-current runs.
-        return 0.5
+        # The clock is stopped for nearly all of a current run.
+        return 2.0 if self.case == "current" else 0.5
 
 
 def runs():
@@ -136,7 +137,7 @@ def supplies(run):
         return up + [(e + 2, vin), (e + 2 + f, 0)], on
     if case == "fast_ramp":
         return [(0, 0), (0.002, vin)], on
-    if case == "vin_disc":
+    if case in ("vin_disc", "disc_restart"):
         return up, on
     if case == "early_fall":
         return up + [(EARLY_US, vin), (EARLY_US + f, 0)], on
@@ -150,9 +151,12 @@ def stimulus(run):
     vin = run.pvt[3]
     feed = "vin"
     lines = []
-    if run.case == "vin_disc":
+    if run.case in ("vin_disc", "disc_restart"):
         feed = "supply"
-        lines += [f"Vconn conn 0 {pwl((0, 1), (EVENT_US, 1), (EVENT_US + 0.001, 0))}",
+        link = [(0, 1), (EVENT_US, 1), (EVENT_US + 0.001, 0)]
+        if run.case == "disc_restart":
+            link += [(RECONNECT_US, 0), (RECONNECT_US + 0.001, 1)]
+        lines += [f"Vconn conn 0 {pwl(*link)}",
                   "Sfeed supply vin conn 0 feed", ".model feed sw(vt=0.5 vh=0 ron=0.01 roff=1e12)",
                   f"Cvin vin 0 {CRAIL_F:g}"]
     load = pwl((0, 0), (LOAD_US, 0), (LOAD_US + 0.02, 0.01 if run.load else 0))
@@ -220,7 +224,8 @@ def deck(pdk, run):
     lines.append(f".lib {root}/libs.tech/ngspice/models/cornerRES.lib res_typ")
     vectors = " ".join([*(f"v({n})" for n in nodes), *(f"i({p})" for p in PROBES)])
     # The plate-parasitic include is already inlined by read_fragment.
-    lines += [f".temp {temp}", ".options method=gear maxord=2 itl4=100", text, ".control",
+    lines += [f".temp {temp}", # Default reltol aborts ("timestep too small") on stopped-clock decks.
+              ".options method=gear maxord=2 itl4=100 reltol=3e-4", text, ".control",
               *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files], "set numdgt=7", "set wr_singlescale",
               "set wr_vecnames", "set noaskquit", f"save {vectors}",
               f"tran 0.5n {run.stop_us}u 0 {run.maxstep_ns:g}n", f"wrdata wave.dat {vectors}", ".endc", ".end", ""]
@@ -258,7 +263,7 @@ def build(work):
 def batches(decks):
     jobs = {"faults": [], "long": [], "current": []}
     for name in decks:
-        key = "current" if name.startswith("current") else (
+        key = "current" if name.startswith(("current", "disc_restart")) else (
             "long" if name.startswith(("long_off", "regulation")) else "faults")
         jobs[key].append(name)
     return jobs
@@ -344,8 +349,9 @@ def measure(run, time, waves, devices):
         "max_hv_vgs": max(((round(r[4], 3), r[0]) for r in rows if r[2] == "vgs")),
         "at_event": state(max(event - 1e-9, 0)), "at_stop": state(stop),
     }
-    if run.case.startswith("restart") or run.case == "reenable":
-        back = {"restart": 8.05, "restart_en_held": 8.05, "restart_fast": 8.05, "reenable": 8.5}[run.case] * US
+    if run.case.startswith("restart") or run.case in ("reenable", "disc_restart"):
+        back = {"restart": 8.05, "restart_en_held": 8.05, "restart_fast": 8.05, "reenable": 8.5,
+                "disc_restart": RECONNECT_US}[run.case] * US
         resume = clock_resume(time, waves, back)
         point["at_return"] = state(back)
         point["clock_resume_us"] = None if resume is None else resume / US
@@ -355,7 +361,7 @@ def measure(run, time, waves, devices):
     if run.case == "current":
         k, m = span(time, stop - 10 * US, stop)
         point["rail_branches_peak_a"] = {n: max(map(abs, waves[n][k:m])) for n in ("vpass", "vdrivebleed")}
-    if run.case == "vin_disc":
+    if run.case in ("vin_disc", "disc_restart"):
         point["vin_of_t"] = {f"{d:g}": round(at(time, waves["vin"], event + d * US), 4)
                              for d in (0, 0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30)}
     if run.case in ("disable", "current"):
@@ -415,6 +421,14 @@ def regulation_point(case, work, wave):
     time, waves = regulated.read_wave(wave, nodes, probes)
     point, report = regulated.measure(case, time, waves, devices)
     point["screen_findings"] = regulated.screen(point, case)
+    names = [n for n in point["bias"]["disabled"]["branches"] if n != "vinput"]
+    settle = {}
+    for n in (n for n in names if n in waves):
+        settle[n] = []
+        for lo in range(76, 84):
+            i, j = span(time, (lo + (0.1 if lo == 76 else 0)) * US, (lo + 1) * US)
+            settle[n].append(max(map(abs, waves[n][i:j])))
+    point["settling_peak_a_per_us_from_76"] = settle
     point["fail"] = [{"device": r.device, "check": r.check, "peak_v": round(r.peak_v, 3)}
                      for r in report.results if r.status == soa.FAIL]
     return point
@@ -527,6 +541,23 @@ def render(meta):
                          f"{p['max_hv_vgs'][0]:.3f} {p['max_hv_vgs'][1]} | {len(p['screen'])} | "
                          f"{p['at_event']['out']:.3f} / {p['at_stop']['out']:.3f} |")
     good = {n: p for n, p in points.items() if "unscored" not in p}
+    regs = {n: p for n, p in good.items() if n.startswith("regulation_")}
+    lines += ["", "## #35 sequence: disabled branches", "",
+              "EN falls at 76 us. Peak abs current in the original 82-84 us window (nA); the screen is 1 nA "
+              "and 1 % of the enabled 10 mA mean.", "",
+              "| run | branch | peak 82-84 us (nA) | 1 % of enabled mean (nA) |", "|---|---|---:|---:|"]
+    for name, p in regs.items():
+        on, off = p["bias"]["enabled"]["branches"], p["bias"]["disabled"]["branches"]
+        lines += [f"| {name} | {b} | {v['peak_abs_a'] * 1e9:.4g} | {0.01e9 * abs(on[b]['mean_a']):.4g} |"
+                  for b, v in off.items() if b != "vinput"]
+    lines += ["", "Screen findings: " + "; ".join(
+        f"{n}: {', '.join(p['screen_findings']) or 'none'}" for n, p in regs.items()), "",
+        "Settling: peak abs current in each 1 us bin from 76.1 us (nA).", "",
+        "| run | branch | " + " | ".join(f"{t}-{t + 1}" for t in range(76, 84)) + " |",
+        "|---|---|" + "---:|" * 8]
+    for name, p in regs.items():
+        lines += [f"| {name} | {b} | " + " | ".join(f"{x * 1e9:.3g}" for x in v) + " |"
+                  for b, v in p["settling_peak_a_per_us_from_76"].items()]
     lines += ["", "## FAIL checks", "", "| run | device / check | peak (V) | time (us) |", "|---|---|---:|---:|"]
     for name, p in good.items():
         lines += [f"| {name} | {r['device']} / {r['check']} | {r['peak_v']} | {r.get('time_us', 0):.3f} |"
