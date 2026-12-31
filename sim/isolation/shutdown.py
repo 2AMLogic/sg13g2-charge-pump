@@ -560,11 +560,7 @@ def score_run(job):
     return name, point, rows
 
 
-def record(work, *, local=False):
-    pdk = find_pdk()
-    pins = toolchain.load_pins(SIM)
-    if pdk.version != pins["pdk_version"]:
-        raise SystemExit(f"expected PDK {pins['pdk_version']}, found {pdk.version}")
+def collect_units(work, pdk, local):
     local_models = pdk_model_hashes(pdk) if local else {}
     if local and json.loads((work / "pdk-models.json").read_text()) != local_models:
         raise SystemExit("the local PDK model files changed since deck generation")
@@ -614,6 +610,15 @@ def record(work, *, local=False):
     if not (remotes or local_versions or units):
         raise SystemExit("no ngspice output found")
 
+    return units, outputs, remotes, local_versions, local_models
+
+
+def record(work, *, local=False):
+    pdk = find_pdk()
+    pins = toolchain.load_pins(SIM)
+    if pdk.version != pins["pdk_version"]:
+        raise SystemExit(f"expected PDK {pins['pdk_version']}, found {pdk.version}")
+    units, outputs, remotes, local_versions, local_models = collect_units(work, pdk, local)
     points, table = {}, []
     planned = {run.name: run for run in runs()}
     planned.update({f"regulation_{case.name}": case for case in regulated.CASES if case.qualification})
@@ -624,6 +629,10 @@ def record(work, *, local=False):
             points[name] = point
             table += [(name, *r) for r in rows]
 
+    write_record(pdk.version, points, table, remotes, local_versions, local_models)
+
+
+def write_record(pdk_version, points, table, remotes, local_versions, local_models):
     git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True,
                          text=True, check=True).stdout.strip()
     rid = f"{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S}-{git}"
@@ -631,10 +640,10 @@ def record(work, *, local=False):
               SIM / "topology/topology_compare.py", soa.__file__, soa.LIMITS_PATH,
               *sorted((REPO / "design/regulated").glob("*.spice")), REPO / "design/clock/ring-drivers.spice",
               REPO / "layout/mim_parasitics/plate_parasitics.spice"]
-    meta = {"record_id": rid, "job_ids": [r["job_id"] for r in remotes], "pdk": pdk.version,
+    meta = {"record_id": rid, "job_ids": [r["job_id"] for r in remotes], "pdk": pdk_version,
             "runner_klt_version": sorted({str(r.get("runner_klt_version")) for r in remotes}),
             "client_klt_version": sorted({str(r.get("client_klt_version")) for r in remotes}),
-            "pdk_stamp_comparison": None if local else "match", "local_klt_version": sorted(local_versions),
+            "pdk_stamp_comparison": "match" if remotes else None, "local_klt_version": sorted(local_versions),
             "local_pdk_models_sha256": local_models,
             "screen_v": SCREEN_V,
             "sources_sha256": {str(Path(p).resolve().relative_to(REPO)): regulated.sha(Path(p)) for p in inputs},
