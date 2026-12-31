@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -383,6 +384,19 @@ def measure(run, time, waves, devices):
     return point, rows
 
 
+def score_run(job):
+    """Score one waveform; runs in a worker process."""
+    run, wave, engine, deck_path = job
+    try:
+        _, devices, nodes = plan(run)
+        time, waves = regulated.read_wave(wave, nodes, PROBES)
+        point, rows = measure(run, time, waves, devices)
+    except (ValueError, OSError, soa.SoaError) as exc:
+        return run.name, {"case": run.case, "corner": run.corner, "load": run.load, "unscored": str(exc)}, []
+    point.update(deck_sha256=regulated.sha(Path(deck_path)), wave_sha256=regulated.sha(wave), engine_version=engine)
+    return run.name, point, rows
+
+
 def regulation_point(case, work, wave):
     pdk = find_pdk()
     _, devices, nodes, probes = regulated.deck(case, pdk, 0.5)
@@ -419,20 +433,20 @@ def record(work):
             raise ValueError(f"expected one waveform, found {len(found)}")
         return found[0], unit
 
-    points, table = {}, []
+    points, table, jobs = {}, [], []
     for run in runs():
         try:
-            wave, unit = wave_of(run.name, deck(pdk, run))
-            _, devices, nodes = plan(run)
-            time, waves = regulated.read_wave(wave, nodes, PROBES)
-            point, rows = measure(run, time, waves, devices)
-            point.update(deck_sha256=regulated.sha(work / f"{run.name}.cir"), wave_sha256=regulated.sha(wave),
-                         engine_version=unit.get("engine_version"))
-            table += [(run.name, *r) for r in rows]
-        except (ValueError, OSError, soa.SoaError) as exc:
-            point = {"case": run.case, "corner": run.corner, "load": run.load,
-                     "unscored": str(exc).replace(str(work), "<workdir>")}
-        points[run.name] = point
+            text = deck(pdk, run)
+            wave, unit = wave_of(run.name, text)
+            jobs.append((run, wave, unit.get("engine_version"), str(work / f"{run.name}.cir")))
+            points[run.name] = None  # keep the run order
+        except (ValueError, OSError) as exc:
+            points[run.name] = {"case": run.case, "corner": run.corner, "load": run.load,
+                                "unscored": str(exc).replace(str(work), "<workdir>")}
+    with ProcessPoolExecutor(2) as pool:
+        for name, point, rows in pool.map(score_run, jobs):
+            points[name] = point
+            table += [(name, *r) for r in rows]
     for case in (c for c in regulated.CASES if c.qualification):
         name = f"regulation_{case.name}"
         try:
