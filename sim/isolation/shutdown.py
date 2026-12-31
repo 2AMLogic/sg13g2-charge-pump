@@ -6,6 +6,10 @@
     done
     python3 sim/isolation/shutdown.py record <workdir>     # score and write a record
 
+For a local replay, use `build ... --local`, run the generated requests
+with `klt sim --backend local-parallel` and the same pinned PDK, then use
+`record ... --local`. A partial replay lists missing units as unscored.
+
 The circuit is design/regulated/doubler.spice with its real drivers. Every
 transient is scored by sim/harness/soa.py over the whole trace and again from
 the event edge.
@@ -562,7 +566,13 @@ def record(work, *, local=False):
         raise SystemExit("the local PDK model files changed since deck generation")
     # Each ngspice report lives in out-<job>/report.json.
     remotes, local_versions, units, outputs = [], set(), {}, {}
-    for path in sorted(work.glob("out-*/report.json")):
+    pending_outputs = []
+    for output in sorted(work.glob("out-*")):
+        path = output / "report.json"
+        if not path.is_file():
+            if local:
+                pending_outputs.append(output)
+            continue
         report = json.loads(path.read_text())
         env = report.get("environment", {})
         remote = env.get("remote") or {}
@@ -587,8 +597,18 @@ def record(work, *, local=False):
                 raise SystemExit(f"duplicate simulation unit: {name}")
             units[name] = unit
             outputs[name] = path.parent
-    if not (remotes or local_versions):
-        raise SystemExit("no ngspice report found")
+    # KLT writes each local completion atomically before writing its job
+    # report. An in-progress replay can publish only those completed units.
+    for output in pending_outputs:
+        for path in output.glob("*/unit.json"):
+            unit = json.loads(path.read_text())["result"]
+            name = unit["id"]
+            if name in units:
+                raise SystemExit(f"duplicate simulation unit: {name}")
+            units[name] = unit
+            outputs[name] = output
+    if not (remotes or local_versions or units):
+        raise SystemExit("no ngspice output found")
 
     points, table = {}, []
     planned = {run.name: run for run in runs()}
@@ -636,11 +656,15 @@ def render(meta):
     points = meta["points"]
     jobs = ", ".join(f"`{j}`" for j in meta["job_ids"])
     engines = ", ".join(sorted({p["engine_version"] for p in points.values() if "engine_version" in p}))
-    provenance = f"Batch jobs {jobs}" if jobs else f"Local klt {', '.join(meta['local_klt_version'])}"
+    local_versions = ", ".join(meta["local_klt_version"])
+    scored = sum("unscored" not in p for p in points.values())
+    provenance = f"Batch jobs {jobs}" if jobs else "Local klt"
+    if not jobs and local_versions:
+        provenance += f" {local_versions}"
     lines = [f"# Shutdown and isolation record {meta['record_id']}", "",
              f"{provenance}, ngspice {engines}, PDK {meta['pdk']}. Stimuli are defined in "
              "`sim/isolation/shutdown.py`; the JSON and `.tsv.gz` beside this file hold every value and every "
-             "device peak.", "",
+             f"device peak. Scored {scored} of {len(points)} planned traces.", "",
              "## Runs", "",
              "| run | FAIL | OPEN | OFF_TEMP | PASS | max MOS abs(VGS) (V, device) | junctions > 0.3 V | out at event / stop (V) |",
              "|---|---:|---:|---:|---:|---|---:|---|"]

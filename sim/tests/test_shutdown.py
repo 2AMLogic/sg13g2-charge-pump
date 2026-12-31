@@ -139,3 +139,14 @@ def test_regulation_stress_covers_every_device_after_disable():
                                          corner="hot", temp_c=125) if r[2] == "vgs"]
     assert row[0] == "xadded"
     assert row[3:6] == row[6:9] == (shutdown.soa.FAIL, 3.4, 84e-6)
+
+
+def test_hot_disabled_bias_screen_reports_absolute_and_relative_exceedances():
+    dc_paths = ("vleft", "vright", "vtail", "vbleed", "vdiv", "vbias", "vgate", "vdrivebleed", "ref_iq")
+    enabled = {n: {"mean_a": 1e-6} for n in dc_paths}
+    disabled = {n: {"peak_abs_a": 1e-10} for n in dc_paths}
+    disabled.update(vpass={"peak_abs_a": 1.95e-9}, venable={"peak_abs_a": 0.1e-9})
+    enabled["ref_iq"]["mean_a"] = 1e-9
+    point = {"bias": {"enabled": {"branches": enabled}, "disabled": {"branches": disabled}}}
+    assert shutdown.regulated.disabled_bias_screen(point) == [
+        "vpass: residual reached 1 nA", "ref_iq: residual reached 1% of active bias"]
