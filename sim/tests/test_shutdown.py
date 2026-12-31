@@ -19,6 +19,12 @@ def test_pump_switches_are_fed_only_through_the_isolator():
     assert not {"xmn1", "xmn2", "xmp1", "xmp2"} & on_vin
 
 
+def test_isolator_and_discharge_follow_the_undervoltage_comparator():
+    devices = shutdown.soa.inventory(shutdown.regulated.circuit(shutdown.regulated.Case("n")))
+    assert devices["xnonvin"].nets[1] == devices["xndisvin"].nets[1] == "uvok"
+    assert devices["xusense"].nets[1] == "vsns" and devices["xuref"].nets[1] == "ref"
+
+
 @pytest.mark.parametrize("run", list(shutdown.runs()), ids=lambda r: r.name)
 def test_every_run_plans_an_inventory_with_the_protection(run):
     text, devices, nodes = shutdown.plan(run)
