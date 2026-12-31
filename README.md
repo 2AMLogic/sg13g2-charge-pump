@@ -56,6 +56,10 @@ using IHP SG13G2, not just this repo.
 
 ## Target specification (DRAFT — engineering to ratify, see issue #1)
 
+See the [proposed specification](spec/target-spec.md) for each row's status and
+[DR-0001](spec/decision-records/DR-0001-output-voltage.md) for the reasoning.
+The table below is the earlier draft.
+
 | Parameter | Target | Stretch | Source |
 |---|---|---|---|
 | Input supply (`VIN`) | 3.3 V ± 10 % (2.97–3.63 V), −40 °C to 125 °C | — | [`sky130-charge-pump`](https://github.com/2AMLogic/sky130-charge-pump#target-specification-draft--engineering-to-ratify-see-issue-1) draft; same input range as [`sg13g2-ldo`](https://github.com/2AMLogic/sg13g2-ldo) |
