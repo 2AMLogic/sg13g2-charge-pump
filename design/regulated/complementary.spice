@@ -1,0 +1,3 @@
+* Matched logic depth to each driver. A stopped ring holds one phase high.
+XphaseA cka ya vdd cg_inv
+XphaseB ckb yb vdd cg_inv

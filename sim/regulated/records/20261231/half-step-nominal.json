@@ -1,0 +1,305 @@
+{
+  "ngspice": "ngspice-47 : Circuit level simulation program",
+  "pdk": "0.3.0",
+  "variant": "ihp-sg13g2",
+  "osdi_sha256": {
+    "psp103.osdi": "2e4299c4683997e26469410dc1ab36b02ced924b1ac0972d6c4eae360e1fc796",
+    "psp103_nqs.osdi": "839b164483205601c09032951f6c41d3580f15e506dc40a7202950d3afbdfc7d",
+    "r3_cmc.osdi": "4fead17bc2e9cbfe3df6f106e9dbd6f2cdcd48c002af9c56c2ca0b0712fce350",
+    "mosvar.osdi": "25e64a374ab523dbfeb7ffed75dcb8b086ee10f06120a9074bd68b92d7b0fb41"
+  },
+  "maxstep_ns": 0.25,
+  "points": {
+    "nominal": {
+      "method": "skip",
+      "samples": 400839,
+      "stop_s": 8.4e-05,
+      "devices": 79,
+      "sections": [
+        "mos_tt",
+        "cap_typ",
+        "res_typ"
+      ],
+      "vin_v": 3.3,
+      "temp_c": 27.0,
+      "search_windows_us": {
+        "no_load": [
+          7,
+          32
+        ],
+        "load_10mA": [
+          36,
+          44
+        ],
+        "release": [
+          51,
+          76
+        ]
+      },
+      "vout_initial_v": 0.0,
+      "loads": {
+        "no_load": {
+          "window_s": [
+            1.189282373858551e-05,
+            2.8664828913007043e-05
+          ],
+          "cycles": 3,
+          "cycle_kind": "burst",
+          "vout_mean_v": 5.0024325046154114,
+          "vout_min_v": 4.984883600334,
+          "vout_max_v": 5.01716654627,
+          "vout_end_minus_start_v": -2.2713209091307363e-10,
+          "input_w": 0.0011669571356677747,
+          "load_w": 0.0,
+          "efficiency": 0.0
+        },
+        "load_10mA": {
+          "window_s": [
+            3.617625757991406e-05,
+            4.3708957035892466e-05
+          ],
+          "cycles": 21,
+          "cycle_kind": "burst",
+          "vout_mean_v": 4.974302332684096,
+          "vout_min_v": 4.95339933679,
+          "vout_max_v": 4.987583792027,
+          "vout_end_minus_start_v": -0.0011131651906755025,
+          "input_w": 0.09189492972346094,
+          "load_w": 0.04974302332684097,
+          "efficiency": 0.5413032413924518
+        },
+        "release": {
+          "window_s": [
+            5.434124686639937e-05,
+            7.111266777177122e-05
+          ],
+          "cycles": 3,
+          "cycle_kind": "burst",
+          "vout_mean_v": 5.002431929095676,
+          "vout_min_v": 4.984888391932,
+          "vout_max_v": 5.017167360685,
+          "vout_end_minus_start_v": 2.887645678129047e-11,
+          "input_w": 0.001166950356872055,
+          "load_w": 0.0,
+          "efficiency": 0.0
+        }
+      },
+      "peak_rail": {
+        "v": 2.317592127499,
+        "time_s": 4.720674587155e-06
+      },
+      "peak_out": {
+        "v": 5.039645192278,
+        "time_s": 2.589424587156e-06,
+        "resistor_drop_v": {
+          "xrt1": 1.323453036938,
+          "xrt2": 1.3234475137369999,
+          "xrt3": 1.323441957811,
+          "xrb": 1.060632763749
+        },
+        "gate_pairs_v": {
+          "xfb": {
+            "vgs": 0.8390075167769,
+            "vgd": 0.5951041210285001,
+            "vgb": 1.060632763749
+          },
+          "xdiv": {
+            "vgs": 1.439367236251,
+            "vgd": 1.430697316208,
+            "vgb": 2.5
+          }
+        }
+      },
+      "timing": {
+        "startup": {
+          "window_s": [
+            0,
+            4e-06
+          ],
+          "min_signed_gap_s": -1.8822230333305395e-08,
+          "overlap_s": 1.437794174172348e-07
+        },
+        "load_10mA": {
+          "window_s": [
+            3.617625757991406e-05,
+            4.3708957035892466e-05
+          ],
+          "min_signed_gap_s": -3.4327017739947544e-10,
+          "overlap_s": 1.226567740784536e-07
+        }
+      },
+      "soa": {
+        "verdict": "INCOMPLETE",
+        "counts": {
+          "OPEN": 551,
+          "PASS": 67
+        },
+        "pump_nmos_vgs": [
+          {
+            "device": "xmn1",
+            "peak_v": 2.2756984291920004,
+            "time_s": 2.108536621082e-06,
+            "status": "PASS"
+          },
+          {
+            "device": "xmn2",
+            "peak_v": 2.2756984291920004,
+            "time_s": 2.108536621082e-06,
+            "status": "PASS"
+          }
+        ]
+      },
+      "bias": {
+        "enabled": {
+          "window_s": [
+            3.617625757991406e-05,
+            4.3708957035892466e-05
+          ],
+          "branches": {
+            "vleft": {
+              "mean_a": 2.6510824870845628e-05,
+              "peak_abs_a": 2.686206894003e-05
+            },
+            "vright": {
+              "mean_a": 2.6461237675018402e-05,
+              "peak_abs_a": 2.679780589444e-05
+            },
+            "vtail": {
+              "mean_a": 5.2577480263882e-05,
+              "peak_abs_a": 5.274923366802e-05
+            },
+            "vbleed": {
+              "mean_a": 3.917273480207124e-07,
+              "peak_abs_a": 4.712018910432e-07
+            },
+            "vdiv": {
+              "mean_a": 5.849115755445578e-05,
+              "peak_abs_a": 5.86847840201e-05
+            },
+            "vbias": {
+              "mean_a": 5.482887013481177e-05,
+              "peak_abs_a": 5.539401281512e-05
+            },
+            "vgate": {
+              "mean_a": 4.042820216960188e-05,
+              "peak_abs_a": 0.0001230057138572
+            },
+            "vdrivebleed": {
+              "mean_a": 4.044779284170949e-05,
+              "peak_abs_a": 4.145429651676e-05
+            },
+            "vpass": {
+              "mean_a": 0.017683759714059118,
+              "peak_abs_a": 0.0397019863138
+            },
+            "vrefsup": {
+              "mean_a": 1.999931884933912e-05,
+              "peak_abs_a": 2.375708418433e-05
+            },
+            "vrefport": {
+              "mean_a": -6.811506608916728e-10,
+              "peak_abs_a": 3.757084184326e-06
+            },
+            "venable": {
+              "mean_a": -7.490995966294953e-10,
+              "peak_abs_a": 4.147300990472e-06
+            },
+            "vinput": {
+              "mean_a": 0.02784694896854847,
+              "peak_abs_a": 0.09526091650634
+            },
+            "ref_iq": {
+              "mean_a": 2.000000000000001e-05,
+              "peak_abs_a": 2.0000000000005003e-05
+            }
+          }
+        },
+        "disabled": {
+          "window_s": [
+            8.2e-05,
+            8.4e-05
+          ],
+          "branches": {
+            "vleft": {
+              "mean_a": 2.5037667542577653e-10,
+              "peak_abs_a": 2.885347616782274e-10
+            },
+            "vright": {
+              "mean_a": 2.6119917277433494e-10,
+              "peak_abs_a": 3.0095836362006816e-10
+            },
+            "vtail": {
+              "mean_a": 2.7446046292775497e-12,
+              "peak_abs_a": 2.853547134245297e-12
+            },
+            "vbleed": {
+              "mean_a": 1.0968505959862294e-13,
+              "peak_abs_a": 1.2711448647567198e-13
+            },
+            "vdiv": {
+              "mean_a": 1.9565641264481685e-12,
+              "peak_abs_a": 1.956619274154e-12
+            },
+            "vbias": {
+              "mean_a": 1.769371866743093e-13,
+              "peak_abs_a": 1.769401546938e-13
+            },
+            "vgate": {
+              "mean_a": 8.094879637070941e-13,
+              "peak_abs_a": 8.094890989189e-13
+            },
+            "vdrivebleed": {
+              "mean_a": -2.2384997840918424e-15,
+              "peak_abs_a": 3.608913698348e-15
+            },
+            "vpass": {
+              "mean_a": 4.4780699625245826e-11,
+              "peak_abs_a": 4.479249242599e-11
+            },
+            "vrefsup": {
+              "mean_a": -4.4986804933748916e-11,
+              "peak_abs_a": 5.1321957155157204e-11
+            },
+            "vrefport": {
+              "mean_a": -4.4986804933748916e-11,
+              "peak_abs_a": 5.1321957155157204e-11
+            },
+            "venable": {
+              "mean_a": -4.947866320250022e-12,
+              "peak_abs_a": 5.147450899517208e-12
+            },
+            "vinput": {
+              "mean_a": -8.072371637234768e-11,
+              "peak_abs_a": 8.724009618514e-11
+            },
+            "ref_iq": {
+              "mean_a": 0.0,
+              "peak_abs_a": 0.0
+            }
+          },
+          "voltage_range_v": {
+            "vin": [
+              3.3,
+              3.3
+            ],
+            "enable": [
+              0.0,
+              0.0
+            ],
+            "vdd": [
+              2.28087027604,
+              2.2808718859435
+            ],
+            "out": [
+              4.989635956116,
+              4.989636035232
+            ]
+          }
+        }
+      },
+      "deck_sha256": "f30f653260e3d8e14a18d1f72040d152d76cf5252c526c9fd755e4efe8b09b2c",
+      "wave_sha256": "adf355e108eb1a77b3ca3816088da11abb28163266a189ab73be57fedf030339",
+      "screen_findings": []
+    }
+  }
+}

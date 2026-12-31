@@ -2,6 +2,8 @@
 
 No xschem schematic yet.
 
+- [Integrated regulated doubler](regulation.md) with VIN-powered clock rail, feedback,
+  enable and per-device transient results.
 - [`candidates/`](candidates/): netlist fragments of the pump topologies under
   comparison. They are study circuits with ideal drivers, not the design.
 - [`topology-selection.md`](topology-selection.md): what the comparison found.

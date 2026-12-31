@@ -1,0 +1,4 @@
+* Allow the final phase to park high between bursts, as in the selected pump.
+* Hold both phases low at external disable.
+Xenb enable enb vdd cg_inv
+.include ../../design/clock/interlock.spice

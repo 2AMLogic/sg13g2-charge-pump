@@ -1,0 +1,5 @@
+* Comparison circuit. The error amplifier drives the follower gate directly.
+* The ring runs continuously from the variable-amplitude rail.
+Vcmp vin avdd 0
+Vdrive cmd drive 0
+Vring vdd en 0

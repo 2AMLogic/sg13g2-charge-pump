@@ -1,0 +1,8 @@
+* Non-overlap: a phase may rise only after the other phase's *driver output*
+* has fallen (fed back through two inverters).
+Xnora cka fbb enb ya vdd cg_nor3
+Xnorb ckb fba enb yb vdd cg_nor3
+Xfa0 clk fa0 vdd cg_inv
+Xfa1 fa0 fba vdd cg_inv
+Xfb0 clkb fb0 vdd cg_inv
+Xfb1 fb0 fbb vdd cg_inv

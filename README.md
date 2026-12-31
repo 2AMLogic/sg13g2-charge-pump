@@ -15,12 +15,10 @@ safe here is the first question this repo has to answer.
 
 ```
 Area (measured, post-layout): not yet measured
-Design stage: spec
+Design stage: schematic-sim
 ```
 
-<!-- The two fields above are correct as they stand for a repo where nothing is
-     built yet, so there is nothing to fill in here — only to keep current. They
-     are a fixed-location summary a chip-level integrator reads without parsing
+<!-- The two fields above are a fixed-location summary a chip-level integrator reads without parsing
      the prose below, so the keys, their spelling, and their order do not change.
 
      Area (measured, post-layout): the as-built area of a DRC-clean,
@@ -34,25 +32,16 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Just opened, specification phase.** Nothing is designed yet, nothing has been
-taped out, and nothing has been measured.
+The integrated SG13G2 doubler now regulates by skipping clock pulses. With a
+3.3 V input at 27 °C, its simulated mean output was 5.002 V at no load,
+4.974 V at 10 mA and 5.002 V after load release. The reference is a model of a
+trimmed 1.050 V input. The proposed output target still awaits review in #1.
+[Integrated circuit and transient results](design/regulation.md)
 
-A first [topology study](design/topology-selection.md) with ideal clocks has
-been simulated. **What does not exist yet:** no xschem schematic, no real clock
-or driver circuit, no layout.
-
-**Not being built yet, and what it waits on:**
-
-- **A 5 V output is not a promise.** Both device families on this process stop
-  at 3.3 V gate-to-source (high-voltage) and 1.65 V (low-voltage)
-  ([process specification](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/v0.3.0/ihp-sg13g2/libs.doc/doc/SG13G2_os_process_spec.pdf), §2.1 to §2.6). The
-  [stress study](design/topology-selection.md) found 5.0 V reachable in an ideal
-  model, with no passing report (the sets that result rests on are incomplete); the output voltage stays open until
-  the review in issue #1.
-- **A voltage reference.** The feedback reference is an input. The candidate is
-  [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap), whose target is 1.050 V, ±16 % before
-  trim and ±0.5 % after. A tight output needs the trimmed value.
-- **Layout.** It waits for a circuit that passes the stress checks.
+The nominal run and the targeted hot-corner run both scored `INCOMPLETE`.
+Several terminal pairs lack published operating limits. The full corner grid,
+disabled-state isolation, output discharge and layout remain open.
+[Device stress limits](spec/decision-records/DR-0002-stress-limits.md)
 
 ## Built agent-native
 
