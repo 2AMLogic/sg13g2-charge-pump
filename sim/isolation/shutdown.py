@@ -1,7 +1,9 @@
 """Shutdown, isolation and restart study of the protected doubler (issue #36).
 
     python3 sim/isolation/shutdown.py build <workdir>      # decks + klt sim request
-    klt sim <workdir>/request.json -o <workdir>/out --wait-for-capacity 600 --report-out <workdir>/out/report.json
+    for j in faults long current; do       # one batch job each
+      klt sim <workdir>/request-$j.json -o <workdir>/out-$j --wait-for-capacity 600 --report-out <workdir>/out-$j/report.json
+    done
     python3 sim/isolation/shutdown.py record <workdir>     # score and write a record
 
 The circuit is design/regulated/doubler.spice with its real drivers. Every
@@ -238,18 +240,28 @@ def build(work):
     if pdk.version != pin:
         raise SystemExit(f"batch decks require PDK {pin}, found {pdk.version}")
     work.mkdir(parents=True)
-    units = []
     decks = {run.name: deck(pdk, run) for run in runs()}
     decks.update({f"regulation_{c.name}": regulation_deck(pdk, c)
                   for c in regulated.CASES if c.qualification})
     for name, text in decks.items():
         (work / f"{name}.cir").write_text(text)
-        units.append({"id": name, "deck": f"{name}.cir", "outputs": ["wave.dat"], "timeout_s": 3000})
-    request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": units,
-               "options": {"max_workers": 8, "ngspice_init": ["set num_threads=1"]},
-               "batch": {"job_timeout_s": 3600}}
-    (work / "request.json").write_text(json.dumps(request, indent=1))
-    print(f"{len(units)} decks in {work}")
+    # Separate jobs keep each one inside the batch job timeout.
+    for job, names in batches(decks).items():
+        units = [{"id": n, "deck": f"{n}.cir", "outputs": ["wave.dat"], "timeout_s": 3400} for n in names]
+        request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": units,
+                   "options": {"max_workers": 8, "ngspice_init": ["set num_threads=1"]},
+                   "batch": {"job_timeout_s": 3600}}
+        (work / f"request-{job}.json").write_text(json.dumps(request, indent=1))
+        print(f"{job}: {len(units)} decks")
+
+
+def batches(decks):
+    jobs = {"faults": [], "long": [], "current": []}
+    for name in decks:
+        key = "current" if name.startswith("current") else (
+            "long" if name.startswith(("long_off", "regulation")) else "faults")
+        jobs[key].append(name)
+    return jobs
 
 
 # --------------------------------------------------------------------------
@@ -409,18 +421,25 @@ def regulation_point(case, work, wave):
 
 
 def record(work):
-    out = work / "out"
-    report = json.loads((out / "report.json").read_text())
-    env = report.get("environment", {})
-    remote = env.get("remote") or {}
-    if not remote.get("job_id") or env.get("engine") != "ngspice":
-        raise SystemExit("a batch ngspice job identity is required to create a record")
     pdk = find_pdk()
-    worker = remote.get("worker_environment") or {}
-    stamp = (worker.get("pdk_stamp_comparison") or {}).get("status")
-    if pdk.version != toolchain.load_pins(SIM)["pdk_version"] or stamp != "match":
-        raise SystemExit(f"PDK not verified against the pin: client {pdk.version}, worker stamp {stamp}")
-    units = {u["id"]: u for u in report.get("units", [])}
+    pin = toolchain.load_pins(SIM)["pdk_version"]
+    # One report per batch job, in out-<job>/report.json.
+    remotes, units, outputs = [], {}, {}
+    for path in sorted(work.glob("out-*/report.json")):
+        report = json.loads(path.read_text())
+        env = report.get("environment", {})
+        remote = env.get("remote") or {}
+        if not remote.get("job_id") or env.get("engine") != "ngspice":
+            raise SystemExit(f"{path.parent.name}: a batch ngspice job identity is required to create a record")
+        stamp = ((remote.get("worker_environment") or {}).get("pdk_stamp_comparison") or {}).get("status")
+        if pdk.version != pin or stamp != "match":
+            raise SystemExit(f"PDK not verified against the pin: client {pdk.version}, worker stamp {stamp}")
+        remotes.append(remote)
+        for unit in report.get("units", []):
+            units[unit["id"]] = unit
+            outputs[unit["id"]] = path.parent
+    if not remotes:
+        raise SystemExit("no batch report found")
 
     def wave_of(name, text):
         unit = units.get(name)
@@ -428,7 +447,7 @@ def record(work):
             raise ValueError(f"batch unit {unit.get('status') if unit else 'missing'}")
         if (work / f"{name}.cir").read_text() != text:
             raise ValueError("saved deck differs from the planned deck")
-        found = list(out.glob(f"**/{name}/wave.dat"))
+        found = list(outputs[name].glob(f"**/{name}/wave.dat"))
         if len(found) != 1:
             raise ValueError(f"expected one waveform, found {len(found)}")
         return found[0], unit
@@ -462,9 +481,10 @@ def record(work):
     inputs = [Path(__file__).resolve(), SIM / "regulated/bench.py", soa.__file__, soa.LIMITS_PATH,
               *sorted((REPO / "design/regulated").glob("*.spice")), REPO / "design/clock/ring-drivers.spice",
               REPO / "layout/mim_parasitics/plate_parasitics.spice"]
-    meta = {"record_id": rid, "job_id": remote["job_id"], "pdk": pdk.version,
-            "runner_klt_version": remote.get("runner_klt_version"), "client_klt_version": remote.get("client_klt_version"),
-            "pdk_stamp_comparison": stamp, "screen_v": SCREEN_V,
+    meta = {"record_id": rid, "job_ids": [r["job_id"] for r in remotes], "pdk": pdk.version,
+            "runner_klt_version": sorted({str(r.get("runner_klt_version")) for r in remotes}),
+            "client_klt_version": sorted({str(r.get("client_klt_version")) for r in remotes}),
+            "pdk_stamp_comparison": "match", "screen_v": SCREEN_V,
             "sources_sha256": {str(Path(p).resolve().relative_to(REPO)): regulated.sha(Path(p)) for p in inputs},
             "points": points}
     records = HERE / "records"
@@ -487,7 +507,7 @@ def record(work):
 def render(meta):
     points = meta["points"]
     lines = [f"# Shutdown and isolation record {meta['record_id']}", "",
-             f"Batch job `{meta['job_id']}`, PDK {meta['pdk']}. Stimuli are defined in "
+             f"Batch jobs {', '.join(f'`{j}`' for j in meta['job_ids'])}, PDK {meta['pdk']}. Stimuli are defined in "
              "`sim/isolation/shutdown.py`; the JSON and `.tsv.gz` beside this file hold every value and every "
              "device peak.", "",
              "## Runs", "",
