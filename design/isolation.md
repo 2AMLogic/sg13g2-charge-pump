@@ -50,7 +50,7 @@ is the current circuit. 103 runs were submitted and 90 completed. The only
 | `vin_disc_noload_ffm40` | **FAIL.** `xmn1`, `xmn2`, `xmp2` reach 3.338 V `VGS` at 40 us, still rising. With no load `VIN` sags slowly (1.53 V at 40 us). The isolator is still on (`gi` 1.03 V, `vpump` 1.54 V), so node `a` follows `VIN` while `b` stays at 4.88 V. |
 | `held_out_cold_noload_tt27` | `FAIL`, expected. Not a required case (see below). |
 | 12 of 18 disabled-current runs | ngspice "timestep too small" during startup with the 2 ns maximum step. |
-| `clk_high_load_ffm40`, `clkb_high_load_ffm40` | "Timestep too small" at 9.68 us, even at 0.2 ns. A local run at 0.2 ns converged on the circuit before the gate divider. |
+| `clk_high_load_ffm40`, `clkb_high_load_ffm40` | "Timestep too small" at 9.68 us, even at 0.2 ns. A local run of the `clk_high` deck converged at 0.2 ns with `itl4=100`, which the batch deck does not set. |
 | Six `long_off` and two regulation runs | Not submitted: the shared fleet's vCPU budget left too little time. |
 
 The disconnect failure needs an undervoltage threshold that opens the isolator
@@ -80,7 +80,7 @@ current circuit.
   than 3.3 V across three gates (`held_out_cold` in the record: 5.2 V, `FAIL`).
   The same must be expected once the held rail has leaked away while an
   external source still drives `VOUT`. The longest span simulated is 92 µs
-  after supply loss. `VOUT` must not be driven while the block is unpowered.
+  after supply loss, in the superseded record. `VOUT` must not be driven while the block is unpowered.
 - **An external source holding `VOUT` up.** While the held rail lasts, the
   discharge device sinks current from that source (see the record's `out->in`
   rows). There is no current limit other than the device.
