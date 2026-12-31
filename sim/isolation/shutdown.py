@@ -30,6 +30,8 @@ REPO = SIM.parent
 sys.path[:0] = [str(SIM / "regulated"), str(SIM)]
 
 import bench as regulated  # noqa: E402  (sim/regulated/bench.py)
+from sequencing import check_coverage, verify_ngspice_version, worker_pdk_problem  # noqa: E402
+from topology_compare import check_unit  # noqa: E402
 from harness import soa, toolchain  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
 
@@ -37,8 +39,21 @@ US = 1e-6
 EVENT_US = 8.0          # the pump has reached its output before every event
 LOAD_US = 6.0           # 10 mA applied this early in the loaded variants
 SCREEN_V = 0.3          # DR-0002 proposal; exploratory, not a bound
+OUTPUT_ESR_OHM = 0.05
 DISCHARGED_V = 0.1      # proposed discharge threshold
 FALL_US = 0.01          # 10 ns supply and enable falls
+REGULATION_EVENT_US = 76.0
+REGULATION_MAXSTEP_NS = 0.5
+FORWARD_LEAK_WINDOWS_US = ((25, 30), (80, 90), (90, 100))
+REVERSE_LEAK_WINDOWS_US = ((25, 27.5), (27.5, 30))
+# The review varied the start as well as the solver step to reproduce the
+# vulnerable pre-fall phase at each resolution.
+PHASE_FALLS = {
+    "vin_phase_half_ns": (7.97930, 0.5),
+    "vin_phase_quarter_ns": (8.00000, 0.25),
+    "vin_phase_eighth_ns": (7.99545, 0.125),
+}
+AFTER_DISABLE_FALL_US = 200.0
 CRAIL_F = 1e-9          # modeled VIN node capacitance, disconnected case
 
 CORNERS = {
@@ -51,7 +66,7 @@ FAULTS = ("disable", "vin_zero", "abrupt", "vin_slow", "vin_disc", "restart", "r
 RECONNECT_US = 40.0     # the opened feed closes again, after discharge
 EARLY_US = 2.0          # supply lost while the output is still ramping
 PROBES = "vinput venable viso vdis vload vpass vdrivebleed".split()
-KEY_NODES = ("vin", "enable", "out", "a", "b", "vpump", "vdd", "clk", "clkb", "vhold", "dg", "uvok", "gi", "ng", "drive")
+KEY_NODES = ("vin", "enable", "en", "out", "a", "b", "vpump", "vdd", "clk", "clkb", "vhold", "dg", "uvok", "gi", "ng", "drive")
 
 
 @dataclass(frozen=True)
@@ -74,18 +89,31 @@ class Run:
     @property
     def stop_us(self):
         return {"long_off": 100, "clk_high": 14, "clkb_high": 14, "vin_slow": 18, "fast_ramp": 10,
-                "current": 200, "vin_disc": 40, "disc_restart": 55, "early_fall": 10, "leak_in_out": 30, "leak_out_in": 30, "held_out_cold": 12}.get(self.case, 14)
+                "current": 200, "vin_disc": 40, "disc_restart": 55, "early_fall": 10, "leak_in_out": 100, "leak_out_in": 30, "held_out_cold": 12,
+                "after_disable_fall": 201}.get(self.case, 14)
 
     @property
     def event_us(self):
         if self.case == "early_fall":
             return EARLY_US
+        if self.case in PHASE_FALLS:
+            return PHASE_FALLS[self.case][0]
+        if self.case == "after_disable_fall":
+            return AFTER_DISABLE_FALL_US
         return 0.0 if self.case in ("fast_ramp", "held_out_cold") else EVENT_US
 
     @property
     def maxstep_ns(self):
-        # The clock is stopped for nearly all of a current run.
-        return 2.0 if self.case == "current" else 0.5
+        if self.case in PHASE_FALLS:
+            return PHASE_FALLS[self.case][1]
+        # The clock is stopped for nearly all of these long runs.
+        return 2.0 if self.case in ("current", "after_disable_fall", "leak_in_out") else 0.5
+
+    @property
+    def probes(self):
+        if self.case.startswith("leak"):
+            return [*PROBES, "vhs", "vdiv"]
+        return PROBES
 
 
 def runs():
@@ -100,12 +128,15 @@ def runs():
     for corner in CORNERS:
         yield Run("leak_in_out", corner)
         yield Run("leak_out_in", corner)
-    # Not a required case: it bounds what the block does not cover.
+    for case in PHASE_FALLS:
+        yield Run(case, "ff-27-2.97")
+    yield Run("after_disable_fall", "ff-125-3.63")
+    # Unsupported external bias, included to bound the block's operation.
     yield Run("held_out_cold", "tt27")
 
 
 def pwl(*points):
-    return "pwl(" + " ".join(f"{t:g}u {v:g}" if t else f"0 {v:g}" for t, v in points) + ")"
+    return "pwl(" + " ".join(f"{t:.9g}u {v:g}" if t else f"0 {v:g}" for t, v in points) + ")"
 
 
 def supplies(run):
@@ -119,6 +150,10 @@ def supplies(run):
     case = run.case
     if case in ("disable", "current", "leak_in_out"):
         return up, on + off
+    if case in PHASE_FALLS:
+        return up + [(run.event_us, vin), (run.event_us + 0.025, 0)], on
+    if case == "after_disable_fall":
+        return up + [(run.event_us, vin), (run.event_us + f, 0)], on + off
     if case in ("vin_zero", "long_off"):
         return up + cut, on
     if case in ("abrupt", "leak_out_in"):
@@ -148,7 +183,6 @@ def supplies(run):
 
 def stimulus(run):
     vin_points, en_points = supplies(run)
-    vin = run.pvt[3]
     feed = "vin"
     lines = []
     if run.case in ("vin_disc", "disc_restart"):
@@ -172,7 +206,7 @@ def stimulus(run):
         "Bref ref_supply ref_pin V=v(vin)-min(v(vin),1.05)*v(enable)/2.5",
         "Vrefport ref_pin ref 0",
         "Biq ref_supply 0 I=20u*v(enable)/2.5*min(max(v(vin),0),1)",
-        "Rout out capout 0.05",
+        f"Rout out capout {OUTPUT_ESR_OHM:g}",
         "Cout capout 0 10n",
         "* The load sink stops drawing below 1 V so it cannot drive out negative.",
         "Vload out load 0",
@@ -209,7 +243,10 @@ Bckb ckbf 0 V=v(ckb)*(1-v(stop))+v(vdd)*v(stop)*{1 - high_a}
 def plan(run):
     text = circuit(run) + "\n" + stimulus(run)
     devices = soa.inventory(text)
-    nodes = sorted(set(soa.nodes(devices)) | set(KEY_NODES))
+    nodes = set(soa.nodes(devices)) | set(KEY_NODES)
+    if run.case == "leak_in_out":
+        nodes.add("capout")
+    nodes = sorted(nodes)
     return text, devices, nodes
 
 
@@ -222,11 +259,11 @@ def deck(pdk, run):
     for family, section in (("mos", mos), ("cap", mim)):
         lines += [f".lib {rel(lib)} {section}" for lib in pdk.libs_for(family)]
     lines.append(f".lib {root}/libs.tech/ngspice/models/cornerRES.lib res_typ")
-    vectors = " ".join([*(f"v({n})" for n in nodes), *(f"i({p})" for p in PROBES)])
+    vectors = " ".join([*(f"v({n})" for n in nodes), *(f"i({p})" for p in run.probes)])
     # The plate-parasitic include is already inlined by read_fragment.
     lines += [f".temp {temp}", # Default reltol aborts ("timestep too small") on stopped-clock decks.
               ".options method=gear maxord=2 itl4=100 reltol=3e-4", text, ".control",
-              *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files], "set numdgt=7", "set wr_singlescale",
+              *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files], "set num_threads=1", "set numdgt=12", "set wr_singlescale",
               "set wr_vecnames", "set noaskquit", f"save {vectors}",
               f"tran 0.5n {run.stop_us}u 0 {run.maxstep_ns:g}n", f"wrdata wave.dat {vectors}", ".endc", ".end", ""]
     return "\n".join(lines)
@@ -234,9 +271,9 @@ def deck(pdk, run):
 
 def regulation_deck(pdk, case):
     """The #35 qualification sequence with the isolator in the path."""
-    text = regulated.deck(case, pdk, 0.5)[0]
+    text = regulated.deck(case, pdk, REGULATION_MAXSTEP_NS)[0]
     text = text.replace(str(pdk.path), f"$PDK_ROOT/{pdk.variant}").replace('"', "")
-    return text.replace("set numdgt=12", "set numdgt=8")
+    return text
 
 
 def build(work):
@@ -245,6 +282,7 @@ def build(work):
     if pdk.version != pin:
         raise SystemExit(f"batch decks require PDK {pin}, found {pdk.version}")
     work.mkdir(parents=True)
+    (work / "pdk-models.json").write_text(json.dumps(pdk_model_hashes(pdk), indent=2) + "\n")
     decks = {run.name: deck(pdk, run) for run in runs()}
     decks.update({f"regulation_{c.name}": regulation_deck(pdk, c)
                   for c in regulated.CASES if c.qualification})
@@ -254,7 +292,7 @@ def build(work):
     for job, names in batches(decks).items():
         units = [{"id": n, "deck": f"{n}.cir", "outputs": ["wave.dat"], "timeout_s": 3400} for n in names]
         request = {"backend": "batch", "models": {"pdk": pdk.variant}, "decks": units,
-                   "options": {"max_workers": 8, "ngspice_init": ["set num_threads=1"]},
+                   "options": {"max_workers": 8, "threads_per_worker": 1},
                    "batch": {"job_timeout_s": 3600}}
         (work / f"request-{job}.json").write_text(json.dumps(request, indent=1))
         print(f"{job}: {len(units)} decks")
@@ -263,7 +301,7 @@ def build(work):
 def batches(decks):
     jobs = {"faults": [], "long": [], "current": []}
     for name in decks:
-        key = "current" if name.startswith(("current", "disc_restart")) else (
+        key = "current" if name.startswith(("current", "disc_restart", "after_disable_fall", "leak_in_out")) else (
             "long" if name.startswith(("long_off", "regulation")) else "faults")
         jobs[key].append(name)
     return jobs
@@ -302,16 +340,14 @@ def settle_time(time, values, start, level):
     return time[i]
 
 
-def stress(devices, time, waves, run):
-    _, _, temp, _ = run.pvt
-    args = dict(corner=run.corner, temp_c=temp)
-    whole = soa.score(devices, time, waves, stop_time_s=run.stop_us * US, **args)
-    start = run.event_us * US
+def stress_rows(devices, time, waves, start, stop, *, whole=None, **args):
+    if whole is None:
+        whole = soa.score(devices, time, waves, stop_time_s=stop, **args)
     i = bisect.bisect_left(time, start)
     # The event window starts at the last sample before the edge.
     i = max(i - 1, 0)
     event = soa.score(devices, [t - time[i] for t in time[i:]], {n: v[i:] for n, v in waves.items()},
-                      stop_time_s=run.stop_us * US - time[i], **args) if i else whole
+                      stop_time_s=stop - time[i], **args) if i else whole
     rows = []
     for w, e in zip(whole.results, event.results, strict=True):
         rows.append((w.device, w.model, w.check, w.status, w.peak_v, w.time_s,
@@ -320,20 +356,63 @@ def stress(devices, time, waves, run):
 
 
 def clock_resume(time, waves, after):
-    """First rising crossing of half the clock rail by either phase after `after`."""
-    i = bisect.bisect_left(time, after)
-    prev = {n: waves[n][i] > waves["vdd"][i] / 2 for n in ("clk", "clkb")}
-    for k in range(i + 1, len(time)):
-        for n in prev:
-            now = waves[n][k] > max(waves["vdd"][k] / 2, 0.5)
-            if now and not prev[n]:
-                return time[k]
-            prev[n] = now
+    """First full phase rise in a burst with both enables high."""
+    low = set()
+    first = None
+    for k in range(bisect.bisect_left(time, after), len(time)):
+        rail = waves["vdd"][k]
+        if rail < 1 or waves["enable"][k] < 2 or waves["en"][k] < 0.7 * rail:
+            low.clear()
+            first = None
+            continue
+        for phase in ("clk", "clkb"):
+            voltage = waves[phase][k]
+            if voltage < 0.3 * rail:
+                low.add(phase)
+            elif voltage > 0.7 * rail and phase in low:
+                low.remove(phase)
+                if first is None:
+                    first = (phase, time[k])
+                elif first[0] != phase and first[1] < time[k]:
+                    return first[1]
     return None
 
 
+def leakage(run, time, waves):
+    """Measure signed current entering the receiving terminal's clamp."""
+    forward = run.case == "leak_in_out"
+    terminal = waves["vhs" if forward else "vinput"]
+    windows = FORWARD_LEAK_WINDOWS_US if forward else REVERSE_LEAK_WINDOWS_US
+    # I(Rout) accounts for the external output capacitor. Internal storage
+    # is still settling if the clamp, isolator and output branches do not balance.
+    cap = [(out - plate) / OUTPUT_ESR_OHM for out, plate in zip(waves["out"], waves["capout"])] if forward else None
+    readings = []
+    for bounds in windows:
+        lo, hi = (t * US for t in bounds)
+        k, m = span(time, lo, hi)
+        item = {"window_us": bounds, "mean_a": mean(time, terminal, lo, hi),
+                "min_a": min(terminal[k:m]), "max_a": max(terminal[k:m]),
+                "isolation_mean_a": mean(time, waves["viso"], lo, hi),
+                "discharge_mean_a": mean(time, waves["vdis"], lo, hi)}
+        if forward:
+            item.update(cap_mean_a=mean(time, cap, lo, hi), feedback_mean_a=mean(time, waves["vdiv"], lo, hi))
+            item["internal_residual_a"] = (item["isolation_mean_a"] - item["mean_a"] - item["discharge_mean_a"]
+                                           - item["feedback_mean_a"] - item["cap_mean_a"])
+        readings.append(item)
+    early, late = readings[-2:]
+    # 5 nA is 1% of the proposed leakage limit. Allow a 2% relative
+    # tolerance for larger currents so an over-limit result can also settle.
+    tolerance = max(5e-9, 0.02 * abs(late["mean_a"]))
+    settled = max(early["max_a"], late["max_a"]) - min(early["min_a"], late["min_a"]) <= tolerance
+    return {"direction": "in->out" if forward else "out->in",
+            "bias": {name: at(time, waves[name], run.stop_us * US) for name in ("out", "vin")},
+            "windows": readings, "settled": settled, "settling_tolerance_a": tolerance}
+
+
 def measure(run, time, waves, devices):
-    rows = stress(devices, time, waves, run)
+    _, _, temp, _ = run.pvt
+    rows = stress_rows(devices, time, waves, run.event_us * US, run.stop_us * US,
+                       corner=run.corner, temp_c=temp)
     state = lambda t: {n: round(at(time, waves[n], t), 4) for n in KEY_NODES}
     stop = run.stop_us * US
     event = run.event_us * US
@@ -384,121 +463,154 @@ def measure(run, time, waves, devices):
             "enable_pin_a": mean(time, [-x for x in waves["venable"]], lo, hi),
         }
     if run.case.startswith("leak"):
-        lo, hi = 25 * US, stop
-        k, m = span(time, lo, hi)
-        leak = {"window_us": [25, run.stop_us],
-                "bias": {"out": at(time, waves["out"], stop), "vin": at(time, waves["vin"], stop)},
-                "discharge_mean_a": mean(time, waves["vdis"], lo, hi)}
-        if run.case == "leak_out_in":
-            # out is held at 5 V; current pushed back into the grounded VIN source.
-            values = waves["vinput"]
-            leak["direction"] = "out->in"
-        else:
-            # out is held at 0 V; current through the series isolator probe.
-            values = waves["viso"]
-            leak["direction"] = "in->out"
-        leak.update(mean_a=mean(time, values, lo, hi), peak_abs_a=max(map(abs, values[k:m])))
-        point["leak"] = leak
+        point["leak"] = leakage(run, time, waves)
+    if run.case in PHASE_FALLS:
+        point.update(fall_us=0.025, maxstep_ns=run.maxstep_ns)
+    if run.case == "after_disable_fall":
+        point.update(fall_us=FALL_US, maxstep_ns=run.maxstep_ns)
+        point["at_disable"] = state(EVENT_US * US - 1e-9)
     return point, rows
 
 
-def score_run(job):
-    """Score one waveform; runs in a worker process."""
-    run, wave, engine, deck_path = job
-    try:
-        _, devices, nodes = plan(run)
-        time, waves = regulated.read_wave(wave, nodes, PROBES)
-        point, rows = measure(run, time, waves, devices)
-    except (ValueError, OSError, soa.SoaError) as exc:
-        return run.name, {"case": run.case, "corner": run.corner, "load": run.load, "unscored": str(exc)}, []
-    point.update(deck_sha256=regulated.sha(Path(deck_path)), wave_sha256=regulated.sha(wave), engine_version=engine)
-    return run.name, point, rows
+def pdk_model_hashes(pdk):
+    """Snapshot the local pinned install before and after a local replay."""
+    models = pdk.path / "libs.tech/ngspice/models"
+    files = [*sorted(p for p in models.rglob("*") if p.is_file()), *pdk.osdi_files]
+    return {f"$PDK_ROOT/{pdk.variant}/{p.relative_to(pdk.path)}": regulated.sha(p) for p in files}
 
 
-def regulation_point(case, work, wave):
-    pdk = find_pdk()
-    _, devices, nodes, probes = regulated.deck(case, pdk, 0.5)
+def verified_wave(work, output, unit, planned_deck, minimum_version):
+    """Bind the waveform to the worker completion and to the current plan."""
+    name = unit["id"]
+    if (work / f"{name}.cir").read_text() != planned_deck:
+        raise ValueError("saved deck differs from the planned deck")
+    found = list(output.glob(f"**/{name}/wave.dat"))
+    if len(found) != 1:
+        raise ValueError(f"expected one waveform, found {len(found)}")
+    wave = found[0]
+    # The circuit fragments are inlined, so there are no separate worker inputs.
+    done = check_unit(unit, work, wave, ())
+    version = verify_ngspice_version(unit.get("engine_version"), done["key"].get("engine_version"),
+                                     minimum_version)
+    return wave, {"deck_sha256": unit["deck_sha256"], "wave_sha256": done["output_sha256"]["wave.dat"],
+                  "engine_version": version}
+
+
+def checked_trace(wave, nodes, probes, maxstep_ns):
     time, waves = regulated.read_wave(wave, nodes, probes)
+    check_coverage(time, maxstep_ns * 1e-9)
+    return time, waves
+
+
+def regulation_point(case, wave, pdk):
+    _, devices, nodes, probes = regulated.deck(case, pdk, REGULATION_MAXSTEP_NS)
+    time, waves = checked_trace(wave, nodes, probes, REGULATION_MAXSTEP_NS)
     point, report = regulated.measure(case, time, waves, devices)
+    rows = stress_rows(devices, time, waves, REGULATION_EVENT_US * US, case.stop_us * US, whole=report,
+                       corner=case.name, temp_c=case.corner.temp_c)
     point["screen_findings"] = regulated.screen(point, case)
-    names = [n for n in point["bias"]["disabled"]["branches"] if n != "vinput"]
+    if case.name != "nominal":
+        point["screen_findings"].extend(regulated.disabled_bias_screen(point))
+    names = [n for n in point["bias"]["disabled"]["branches"] if n in waves and n != "vinput"]
     settle = {}
-    for n in (n for n in names if n in waves):
+    for n in names:
         settle[n] = []
         for lo in range(76, 84):
             i, j = span(time, (lo + (0.1 if lo == 76 else 0)) * US, (lo + 1) * US)
             settle[n].append(max(map(abs, waves[n][i:j])))
     point["settling_peak_a_per_us_from_76"] = settle
-    point["fail"] = [{"device": r.device, "check": r.check, "peak_v": round(r.peak_v, 3)}
+    point["event_us"] = REGULATION_EVENT_US
+    point["fail"] = [{"device": r.device, "check": r.check, "peak_v": round(r.peak_v, 3), "time_us": r.time_s / US}
                      for r in report.results if r.status == soa.FAIL]
-    return point
+    point["screen"] = [{"device": r[0], "check": r[2], "whole_v": round(r[4], 3), "event_v": round(r[7], 3)}
+                       for r in rows if r[2].endswith("_forward") and r[4] > SCREEN_V]
+    return point, rows
 
 
-def record(work):
+def score_run(job):
+    """Verify and score one run of either bench in a worker process."""
+    name, run, work, output, unit, pdk, minimum_version = job
+    try:
+        if not unit:
+            raise ValueError("simulation unit missing")
+        if unit.get("status") != "pass":
+            raise ValueError(f"simulation unit is {unit.get('status')}")
+        is_fault = isinstance(run, Run)
+        text = deck(pdk, run) if is_fault else regulation_deck(pdk, run)
+        wave, provenance = verified_wave(work, output, unit, text, minimum_version)
+        if is_fault:
+            _, devices, nodes = plan(run)
+            time, waves = checked_trace(wave, nodes, run.probes, run.maxstep_ns)
+            point, rows = measure(run, time, waves, devices)
+        else:
+            point, rows = regulation_point(run, wave, pdk)
+    except (ValueError, OSError) as exc:
+        return name, {"unscored": str(exc).replace(str(work), "<workdir>")}, []
+    point.update(provenance)
+    return name, point, rows
+
+
+def record(work, *, local=False):
     pdk = find_pdk()
-    pin = toolchain.load_pins(SIM)["pdk_version"]
-    # One report per batch job, in out-<job>/report.json.
-    remotes, units, outputs = [], {}, {}
+    pins = toolchain.load_pins(SIM)
+    if pdk.version != pins["pdk_version"]:
+        raise SystemExit(f"expected PDK {pins['pdk_version']}, found {pdk.version}")
+    local_models = pdk_model_hashes(pdk) if local else {}
+    if local and json.loads((work / "pdk-models.json").read_text()) != local_models:
+        raise SystemExit("the local PDK model files changed since deck generation")
+    # Each ngspice report lives in out-<job>/report.json.
+    remotes, local_versions, units, outputs = [], set(), {}, {}
     for path in sorted(work.glob("out-*/report.json")):
         report = json.loads(path.read_text())
         env = report.get("environment", {})
         remote = env.get("remote") or {}
-        if not remote.get("job_id") or env.get("engine") != "ngspice":
-            raise SystemExit(f"{path.parent.name}: a batch ngspice job identity is required to create a record")
-        stamp = ((remote.get("worker_environment") or {}).get("pdk_stamp_comparison") or {}).get("status")
-        if pdk.version != pin or stamp != "match":
-            raise SystemExit(f"PDK not verified against the pin: client {pdk.version}, worker stamp {stamp}")
-        remotes.append(remote)
+        if env.get("engine") != "ngspice":
+            raise SystemExit(f"{path.parent.name}: expected an ngspice report")
+        if local:
+            if remote or report.get("backend") not in ("local", "local-parallel"):
+                raise SystemExit(f"{path.parent.name}: expected a local report")
+            local_versions.add(env["klt_version"])
+        else:
+            if not remote.get("job_id"):
+                raise SystemExit(f"{path.parent.name}: a batch ngspice job identity is required")
+            worker = remote.get("worker_environment") or {}
+            stamp = (worker.get("pdk_stamp_comparison") or {}).get("status")
+            problem = worker_pdk_problem(worker.get("pdk"), pdk.variant)
+            if stamp != "match" or problem:
+                raise SystemExit(f"PDK not verified against the pin: {problem or stamp}")
+            remotes.append(remote)
         for unit in report.get("units", []):
-            units[unit["id"]] = unit
-            outputs[unit["id"]] = path.parent
-    if not remotes:
-        raise SystemExit("no batch report found")
+            name = unit["id"]
+            if name in units:
+                raise SystemExit(f"duplicate simulation unit: {name}")
+            units[name] = unit
+            outputs[name] = path.parent
+    if not (remotes or local_versions):
+        raise SystemExit("no ngspice report found")
 
-    def wave_of(name, text):
-        unit = units.get(name)
-        if not unit or unit.get("status") != "pass":
-            raise ValueError(f"batch unit {unit.get('status') if unit else 'missing'}")
-        if (work / f"{name}.cir").read_text() != text:
-            raise ValueError("saved deck differs from the planned deck")
-        found = list(outputs[name].glob(f"**/{name}/wave.dat"))
-        if len(found) != 1:
-            raise ValueError(f"expected one waveform, found {len(found)}")
-        return found[0], unit
-
-    points, table, jobs = {}, [], []
-    for run in runs():
-        try:
-            text = deck(pdk, run)
-            wave, unit = wave_of(run.name, text)
-            jobs.append((run, wave, unit.get("engine_version"), str(work / f"{run.name}.cir")))
-            points[run.name] = None  # keep the run order
-        except (ValueError, OSError) as exc:
-            points[run.name] = {"case": run.case, "corner": run.corner, "load": run.load,
-                                "unscored": str(exc).replace(str(work), "<workdir>")}
-    with ProcessPoolExecutor(2) as pool:
+    points, table = {}, []
+    planned = {run.name: run for run in runs()}
+    planned.update({f"regulation_{case.name}": case for case in regulated.CASES if case.qualification})
+    jobs = [(name, run, work, outputs.get(name), units.get(name), pdk, pins["ngspice_min_major"])
+            for name, run in planned.items()]
+    with ProcessPoolExecutor(6 if local else 2) as pool:
         for name, point, rows in pool.map(score_run, jobs):
             points[name] = point
             table += [(name, *r) for r in rows]
-    for case in (c for c in regulated.CASES if c.qualification):
-        name = f"regulation_{case.name}"
-        try:
-            wave, unit = wave_of(name, regulation_deck(pdk, case))
-            points[name] = regulation_point(case, work, wave)
-            points[name].update(wave_sha256=regulated.sha(wave), engine_version=unit.get("engine_version"))
-        except (ValueError, OSError, soa.SoaError) as exc:
-            points[name] = {"unscored": str(exc).replace(str(work), "<workdir>")}
 
     git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True,
                          text=True, check=True).stdout.strip()
     rid = f"{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S}-{git}"
-    inputs = [Path(__file__).resolve(), SIM / "regulated/bench.py", soa.__file__, soa.LIMITS_PATH,
+    inputs = [Path(__file__).resolve(), SIM / "regulated/bench.py", SIM / "topology/sequencing.py",
+              SIM / "topology/topology_compare.py", soa.__file__, soa.LIMITS_PATH,
               *sorted((REPO / "design/regulated").glob("*.spice")), REPO / "design/clock/ring-drivers.spice",
               REPO / "layout/mim_parasitics/plate_parasitics.spice"]
     meta = {"record_id": rid, "job_ids": [r["job_id"] for r in remotes], "pdk": pdk.version,
             "runner_klt_version": sorted({str(r.get("runner_klt_version")) for r in remotes}),
             "client_klt_version": sorted({str(r.get("client_klt_version")) for r in remotes}),
-            "pdk_stamp_comparison": "match", "screen_v": SCREEN_V,
+            "pdk_stamp_comparison": None if local else "match", "local_klt_version": sorted(local_versions),
+            "local_pdk_models_sha256": local_models,
+            "screen_v": SCREEN_V,
             "sources_sha256": {str(Path(p).resolve().relative_to(REPO)): regulated.sha(Path(p)) for p in inputs},
             "points": points}
     records = HERE / "records"
@@ -520,8 +632,11 @@ def record(work):
 
 def render(meta):
     points = meta["points"]
+    jobs = ", ".join(f"`{j}`" for j in meta["job_ids"])
+    engines = ", ".join(sorted({p["engine_version"] for p in points.values() if "engine_version" in p}))
+    provenance = f"Batch jobs {jobs}" if jobs else f"Local klt {', '.join(meta['local_klt_version'])}"
     lines = [f"# Shutdown and isolation record {meta['record_id']}", "",
-             f"Batch jobs {', '.join(f'`{j}`' for j in meta['job_ids'])}, PDK {meta['pdk']}. Stimuli are defined in "
+             f"{provenance}, ngspice {engines}, PDK {meta['pdk']}. Stimuli are defined in "
              "`sim/isolation/shutdown.py`; the JSON and `.tsv.gz` beside this file hold every value and every "
              "device peak.", "",
              "## Runs", "",
@@ -542,6 +657,14 @@ def render(meta):
                          f"{p['at_event']['out']:.3f} / {p['at_stop']['out']:.3f} |")
     good = {n: p for n, p in points.items() if "unscored" not in p}
     regs = {n: p for n, p in good.items() if n.startswith("regulation_")}
+    lines += ["", "## Supply-fall regressions", "",
+              "| run | fall starts (us) | max step (ns) | out before fall (V) | clk / clkb before fall (V) |",
+              "|---|---:|---:|---:|---|"]
+    for name, p in good.items():
+        if "fall_us" in p:
+            v = p["at_event"]
+            lines.append(f"| {name} | {p['event_us']:.5f} | {p['maxstep_ns']:g} | {v['out']:.4f} | "
+                         f"{v['clk']:.4f} / {v['clkb']:.4f} |")
     lines += ["", "## #35 sequence: disabled branches", "",
               "EN falls at 76 us. Peak abs current in the original 82-84 us window (nA); the screen is 1 nA "
               "and 1 % of the enabled 10 mA mean.", "",
@@ -563,7 +686,7 @@ def render(meta):
         lines += [f"| {name} | {r['device']} / {r['check']} | {r['peak_v']} | {r.get('time_us', 0):.3f} |"
                   for r in p["fail"]]
     lines += ["", "## Forward-junction screen (exploratory, verdict stays OPEN)", "",
-              "Largest value over all fault runs for each device and check above 0.3 V.", "",
+              "Largest value over all scored runs for each device and check above 0.3 V.", "",
               "| device / check | peak (V) | run |", "|---|---:|---|"]
     worst = {}
     for name, p in good.items():
@@ -573,13 +696,19 @@ def render(meta):
                 worst[key] = (r["whole_v"], name)
     lines += [f"| {k} | {v:.3f} | {n} |" for k, (v, n) in sorted(worst.items())]
     lines += ["", "## Restart state", "",
-              "| run | at | vin | out | a | b | vpump |", "|---|---|---:|---:|---:|---:|---:|"]
+              "Clock resumption requires external EN high, oscillator enable high and a rise on each phase.",
+              "",
+              "| run | at | vin | out | a | b | vpump | vdd | EN | oscillator EN |",
+              "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for name, p in good.items():
         for label in ("at_return", "at_resume"):
             s = p.get(label)
             if s:
                 when = "supply/EN return" if label == "at_return" else f"first clock edge {p['clock_resume_us']:.3f} us"
-                lines.append(f"| {name} | {when} | {s['vin']} | {s['out']} | {s['a']} | {s['b']} | {s['vpump']} |")
+                state = " | ".join(str(s[n]) for n in ("vin", "out", "a", "b", "vpump", "vdd", "enable", "en"))
+                lines.append(f"| {name} | {when} | {state} |")
+            elif label == "at_resume" and label in p:
+                lines.append(f"| {name} | no confirmed clock burst | | | | | | | | |")
     lines += ["", "## Node state at the end of each run", "",
               "| run | vin | out | a | b | vpump | vdd | vhold |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for name, p in good.items():
@@ -619,17 +748,31 @@ def render(meta):
                          f"{d['residual_window_us'][0]:g}-{d['residual_window_us'][1]:g} | "
                          f"{d['path_peak_a'] * 1e3:.2f} | {d['transient_supply_peak_a'] * 1e3:.2f} |")
     lines += ["", "## Isolation leakage", "",
-              "| run | direction | out (V) | vin (V) | leakage (uA) | discharge path (uA) | window (us) |",
-              "|---|---|---:|---:|---:|---:|---|"]
+              "Positive terminal current enters the receiving clamp. Settling compares the terminal current range "
+              "over the last two windows with the larger of 5 nA and 2% of the final mean.", "",
+              "| run | direction | out (V) | vin (V) | window (us) | terminal (uA) | isolator (uA) | "
+              "discharge (uA) | COUT (uA) | feedback (uA) | internal residual (uA) | settled |",
+              "|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---|"]
     for name, p in good.items():
-        k = p.get("leak")
-        if k:
-            amps = k["mean_a"]
-            lines.append(f"| {name} | {k['direction']} | {k['bias']['out']:.3f} | {k['bias']['vin']:.3f} | "
-                         f"{amps * 1e6:.4f} | {k['discharge_mean_a'] * 1e6:.4f} | {k['window_us'][0]}-{k['window_us'][1]} |")
+        leak = p.get("leak")
+        if not leak:
+            continue
+        for item in leak["windows"]:
+            lo, hi = item["window_us"]
+            optional = " | ".join(f"{item[key] * 1e6:.4f}" if key in item else "" for key in
+                                  ("cap_mean_a", "feedback_mean_a", "internal_residual_a"))
+            settled = ("yes" if leak["settled"] else "no") if item is leak["windows"][-1] else ""
+            lines.append(f"| {name} | {leak['direction']} | {leak['bias']['out']:.3f} | {leak['bias']['vin']:.3f} | "
+                         f"{lo:g}-{hi:g} | {item['mean_a'] * 1e6:.4f} | {item['isolation_mean_a'] * 1e6:.4f} | "
+                         f"{item['discharge_mean_a'] * 1e6:.4f} | {optional} | {settled} |")
     return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":
     command, workdir = sys.argv[1], Path(sys.argv[2]).resolve()
-    {"build": build, "record": record}[command](workdir)
+    if command == "record" and sys.argv[3:] == ["--local"]:
+        record(workdir, local=True)
+    elif command in ("build", "record") and not sys.argv[3:]:
+        {"build": build, "record": record}[command](workdir)
+    else:
+        raise SystemExit("usage: shutdown.py build <workdir> | record <workdir> [--local]")

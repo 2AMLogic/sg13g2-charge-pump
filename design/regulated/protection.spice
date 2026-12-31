@@ -7,11 +7,13 @@
 Viso vin isod 0
 XMiso isod gi vpump vpump sg13_hv_pmos w=10u l=0.5u ng=1 m=1000
 Rgs vpump gi 500k
-Rgon gi gon_sense 100k
+Rgon gi gon_sense 220k
 Vgon gon_sense gon 0
 * On only while ENABLE is high AND vin is above the undervoltage threshold.
-XNonEn gon enable gonx 0 sg13_hv_nmos w=20u l=0.6u
-XNonVin gonx uvok 0 0 sg13_hv_nmos w=20u l=0.6u
+* Put the UV-controlled devices next to the moving gates to reduce coupling
+* back into the external enable pin during shutdown.
+XNonEn gonx enable 0 0 sg13_hv_nmos w=20u l=0.6u
+XNonVin gon uvok gonx 0 sg13_hv_nmos w=20u l=0.6u
 
 * Undervoltage comparator: 0.45*vin against the trimmed reference, so the trip
 * is near 2.33 V and does not follow a MOS threshold. ENABLE gates its tail.
@@ -22,25 +24,32 @@ XUload um um vin vin sg13_hv_pmos w=8u l=1u
 XUmir uo um vin vin sg13_hv_pmos w=8u l=1u
 XUsense um vsns utail 0 sg13_hv_nmos w=20u l=1u
 XUref uo ref utail 0 sg13_hv_nmos w=20u l=1u
-Rutail utail ufoot 100k
+Rutail utail ufoot 15k
 XUfoot ufoot enable 0 0 sg13_hv_nmos w=12u l=0.6u
-Ruo1 uo uvok 1meg
-Ruo2 uvok 0 4meg
+Ruo1 uo uvok 100k
+Ruo2 uvok 0 400k
 
-* Held rail. A diode-connected PMOS charges 60 MiM units from vin and blocks
-* when vin falls.
-XDhold vhold vhold vin vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=20
-XChold vhold 0 cap_cmim w=50u l=50u m=60
-* Fast turn-off: conducts from the held rail when vin falls below it, lifting
-* the isolator gate to its source. Needs no clock and no sustained vin.
-XMoff gi vin vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=200
+* Held rail. The PMOS source junction charges the hold capacitor from VIN
+* and blocks when VIN falls. A compensated divider gives both PMOS gates 80%
+* of the VIN-to-hold differential at DC and across fast supply edges.
+RholdVin vin goff 2.4meg
+RholdMid goff ghold 7.2meg
+RholdRail ghold vhold 2.4meg
+XCoffVin vin goff cap_cmim w=50u l=50u m=15
+XCoffMid goff ghold cap_cmim w=50u l=50u m=5
+XCoffRail ghold vhold cap_cmim w=50u l=50u m=15
+XDhold vhold ghold vin vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=20
+XChold vhold 0 cap_cmim w=50u l=50u m=100
+* A strong pull-up and a higher initial gate level let gi rise before the
+* isolator can pull vpump down through the conducting pump NMOS.
+XMoff gi goff vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=650
 
 * Output discharge. Its gate is held up from vhold unless ENABLE and vin are
 * both present. The divider keeps 6/7 of vhold, which can reach 3.5 V.
 Rdg vhold dg 1meg
 Rdg2 dg 0 6meg
-XNdisEn dg enable disx 0 sg13_hv_nmos w=10u l=0.6u
-XNdisVin disx uvok 0 0 sg13_hv_nmos w=10u l=0.6u
+XNdisEn disx enable 0 0 sg13_hv_nmos w=10u l=0.6u
+XNdisVin dg uvok disx 0 sg13_hv_nmos w=10u l=0.6u
 * A slow sag never pulls vin far enough below vhold for XMoff, and Rgs alone
 * opens the isolator in microseconds. While ENABLE is high and vin is under the
 * threshold, XMoff2 lifts the isolator gate to the held rail.

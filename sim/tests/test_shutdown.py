@@ -45,3 +45,97 @@ def test_settle_time_requires_staying_below_the_threshold():
     time = [0, 1, 2, 3, 4, 5]
     assert shutdown.settle_time(time, [5, 0.05, 2, 0.05, 0.01, 0], 0, 0.1) == 3
     assert shutdown.settle_time(time, [5, 0, 0, 0, 0, 1], 0, 0.1) is None
+
+
+def test_phase_falls_keep_reviewed_timing_and_solver_steps():
+    for name, (start, step) in shutdown.PHASE_FALLS.items():
+        run = shutdown.Run(name, "ff-27-2.97")
+        vin, en = shutdown.supplies(run)
+        assert vin[-2:] == [(start, 2.97), (start + 0.025, 0)]
+        assert en[-1] == (0.35, 2.5)
+        assert run.event_us == start and run.maxstep_ns == step
+
+
+def test_hot_rail_fall_keeps_the_preceding_shutdown():
+    run = shutdown.Run("after_disable_fall", "ff-125-3.63")
+    vin, en = shutdown.supplies(run)
+    assert en[-2:] == [(8, 2.5), (8.01, 0)]
+    assert vin[-2:] == [(200, 3.63), (200.01, 0)]
+    assert run.stop_us > run.event_us == 200
+    assert run.pvt == ("mos_ff", "cap_typ", 125, 3.63)
+
+
+def test_restart_rejects_ramp_and_requires_opposite_phase():
+    time = list(range(8))
+    waves = {"vdd": [0.3, 0.6, 2, 2, 2, 2, 2, 2], "enable": [0, 0, 0, 2.5, 2.5, 2.5, 2.5, 2.5],
+             "en": [0, 0, 2, 2, 2, 0, 2, 2], "clk": [0, 0.6, 2, 0, 2, 0, 0, 2],
+             "clkb": [0, 0, 0, 2, 0, 2, 0, 0]}
+    assert shutdown.clock_resume(time, waves, 0) is None
+    for n, value in {"vdd": 2, "enable": 2.5, "en": 2, "clk": 0, "clkb": 2}.items():
+        waves[n].append(value)
+    assert shutdown.clock_resume(time + [8], waves, 0) == 7
+
+
+@pytest.mark.parametrize("clamp", [(1.5e-6, False), (0.4e-6, True)])
+def test_forward_leak_uses_output_terminal_and_checks_settling(clamp):
+    terminal, settled = clamp
+    time = [s * shutdown.US for s in (0, 25, 27.5, 30, 80, 85, 90, 95, 100)]
+    zeros = [0] * len(time)
+    waves = {"vhs": [terminal, terminal, terminal, terminal, 0.4e-6, 0.4e-6, 0.4e-6,
+                     terminal, terminal],
+             "viso": [0.07e-6] * len(time), "vdis": [0.05e-6] * len(time), "vdiv": zeros,
+             "capout": zeros, "out": zeros, "vin": [3.3] * len(time)}
+    result = shutdown.leakage(shutdown.Run("leak_in_out", "tt27"), time, waves)
+    assert result["windows"][0]["mean_a"] == pytest.approx(terminal)
+    assert result["windows"][0]["isolation_mean_a"] == pytest.approx(0.07e-6)
+    assert result["settled"] is settled
+
+
+@pytest.mark.parametrize("bad", ["report-deck", "unit-deck", "missing-unit", "waveform", "coverage", None])
+def test_record_verifies_output_before_scoring(tmp_path, bad):
+    import json
+
+    name = "vin_zero_noload_tt27"
+    deck = tmp_path / f"{name}.cir"
+    deck.write_text("planned deck")
+    out = tmp_path / "out"
+    run_dir = out / name
+    run_dir.mkdir(parents=True)
+    wave = run_dir / "wave.dat"
+    wave.write_text("time v(out)\n0 0\n5e-10 0\n1e-9 0\n")
+    if bad == "coverage":
+        wave.write_text("time v(out)\n0 0\n7e-6 0\n14e-6 0\n")
+    sha = shutdown.regulated.sha
+    unit = {"id": name, "status": "pass", "engine_version": "47", "deck_sha256": sha(deck)}
+    completion = {"key": {"engine_version": "47", "deck_sha256": sha(deck), "inputs": {}},
+                  "output_sha256": {"wave.dat": sha(wave)}}
+    if bad == "unit-deck":
+        completion["key"]["deck_sha256"] = "old"
+    if bad != "missing-unit":
+        (run_dir / "unit.json").write_text(json.dumps(completion))
+    if bad == "report-deck":
+        unit["deck_sha256"] = "old"
+    if bad == "waveform":
+        wave.write_text("time v(out)\n0 99\n")
+    if bad in {"report-deck", "unit-deck", "missing-unit", "waveform"}:
+        with pytest.raises(ValueError, match="another deck|unit.json|waveform"):
+            shutdown.verified_wave(tmp_path, out, unit, "planned deck", 46)
+        return
+    verified, provenance = shutdown.verified_wave(tmp_path, out, unit, "planned deck", 46)
+    assert provenance["wave_sha256"] == sha(wave)
+    if bad == "coverage":
+        with pytest.raises(ValueError, match="sample gap"):
+            shutdown.checked_trace(verified, ["out"], [], 0.5)
+    else:
+        time, waves = shutdown.checked_trace(verified, ["out"], [], 0.5)
+        assert time[-1] == 1e-9 and max(waves["out"]) == 0
+
+
+def test_regulation_stress_covers_every_device_after_disable():
+    devices = shutdown.soa.inventory("XAdded out gate 0 0 sg13_hv_nmos w=10u l=0.6u")
+    time = [0., 75e-6, 76e-6, 84e-6]
+    waves = {"out": [0., 0., 0., 0.], "gate": [0., 0., 0., 3.4]}
+    row, = [r for r in shutdown.stress_rows(devices, time, waves, 76e-6, 84e-6,
+                                         corner="hot", temp_c=125) if r[2] == "vgs"]
+    assert row[0] == "xadded"
+    assert row[3:6] == row[6:9] == (shutdown.soa.FAIL, 3.4, 84e-6)
