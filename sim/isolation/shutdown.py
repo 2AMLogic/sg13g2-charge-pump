@@ -57,6 +57,10 @@ PHASE_FALLS = {
     "vin_phase_half_ns": (7.97930, 0.5),
     "vin_phase_quarter_ns": (8.00000, 0.25),
     "vin_phase_eighth_ns": (7.99545, 0.125),
+    # Also move the edge across the protection circuit's clock period at a
+    # fixed step so a change in start phase cannot be mistaken for convergence.
+    "vin_phase_transition": (7.938, 0.25),
+    "vin_phase_complement": (7.972, 0.25),
 }
 AFTER_DISABLE_FALL_US = 200.0
 CRAIL_F = 1e-9          # modeled VIN node capacitance, disconnected case
