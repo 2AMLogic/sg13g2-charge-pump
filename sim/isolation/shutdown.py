@@ -276,13 +276,14 @@ def regulation_deck(pdk, case):
     return text
 
 
-def build(work):
+def build(work, *, local=False):
     pdk = find_pdk()
     pin = toolchain.load_pins(SIM)["pdk_version"]
     if pdk.version != pin:
         raise SystemExit(f"batch decks require PDK {pin}, found {pdk.version}")
     work.mkdir(parents=True)
-    (work / "pdk-models.json").write_text(json.dumps(pdk_model_hashes(pdk), indent=2) + "\n")
+    if local:
+        (work / "pdk-models.json").write_text(json.dumps(pdk_model_hashes(pdk), indent=2) + "\n")
     decks = {run.name: deck(pdk, run) for run in runs()}
     decks.update({f"regulation_{c.name}": regulation_deck(pdk, c)
                   for c in regulated.CASES if c.qualification})
@@ -770,9 +771,7 @@ def render(meta):
 
 if __name__ == "__main__":
     command, workdir = sys.argv[1], Path(sys.argv[2]).resolve()
-    if command == "record" and sys.argv[3:] == ["--local"]:
-        record(workdir, local=True)
-    elif command in ("build", "record") and not sys.argv[3:]:
-        {"build": build, "record": record}[command](workdir)
-    else:
-        raise SystemExit("usage: shutdown.py build <workdir> | record <workdir> [--local]")
+    commands = {"build": build, "record": record}
+    if command not in commands or sys.argv[3:] not in ([], ["--local"]):
+        raise SystemExit("usage: shutdown.py {build,record} <workdir> [--local]")
+    commands[command](workdir, local=bool(sys.argv[3:]))
