@@ -3,15 +3,18 @@
 **Status: proposed**
 **Date:** 2026-12-31
 **Issue:** #12
-**Changes:** row 10 Target and the seven Stretch cells of
+**Changes:** row 10 Target text and the seven Stretch cells of
 [`../target-spec.md`](../target-spec.md).
-**Reviews needed:** EE and market (it sets spec bounds).
+**Reviews needed:** EE and market (it changes spec rows).
 
 ## Decision
 
-1. Propose **macro area ≤ 2.0 mm²** (row 10). This is a schematic estimate with
-   assumed footprint factors. No layout of the pump exists.
-2. Keep one stretch target: **startup ≤ 10 µs** to 4.80 V into 1 nF (row 6).
+1. Carry **2.0 mm² as a planning estimate** of macro area (row 10). It is not a
+   pass/fail limit, and the row 10 bound stays `OPEN` until a DRC-clean,
+   LVS-matched macro has a measured bounding box. The estimate is schematic,
+   with assumed footprint factors. No layout of the pump exists.
+2. Set no stretch target for startup (row 6): it stays `OPEN`. 10 µs is a
+   candidate to verify.
 3. Drop the stretch entries of rows 2, 3, 4, 5, 7a and 10.
 
 **Read before ratifying:** the estimate draws **1.172 mm² of MiM plate, 6.7
@@ -19,8 +22,8 @@ times the PDK's recommended maximum of 0.1748 mm² per chip** (rule `MIM.gR`,
 [layout rules rev. 0.4](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/v0.3.0/ihp-sg13g2/libs.doc/doc/SG13G2_os_layout_rules.pdf),
 section 6.11). The banks already on `main` draw 0.834 mm², 4.8 times it. It is
 a recommendation, and the PDK deck checks it only when recommended rules are
-switched on. The documentation read here does not give its reason. Ratifying
-2.0 mm² would not accept that excess: it needs its own disposition before
+switched on. The documentation read here does not give its reason. Merging this
+record does not accept that excess: it needs its own disposition before
 tape-out (a foundry answer, a reviewed risk acceptance, or a redesign with
 less capacitance). Within the recommendation the whole chip would hold 69 units
 of 50 × 50 µm, fewer than one flying bank.
@@ -91,12 +94,12 @@ the netlist and carries the #36 quantities as a transcribed list.
 | **Component sum** | **1.6120** |
 | Shared space, 15 % | 0.2418 |
 | **Estimate** | **1.8538** |
-| Margin to the bound (7.9 % of the estimate) | 0.1462 |
-| **Proposed bound** | **2.0** |
+| Margin to the planning figure (7.9 % of the estimate) | 0.1462 |
+| **Planning estimate, rounded up** | **2.0** |
 
 MiM footprint is 1.368 mm², 85 % of the component sum, so the pitch and unit
 count decide the result. Doubling every MOS footprint adds about 0.21 mm²
-after shared space and exceeds the bound; the margin covers roughly a 70 %
+after shared space and exceeds 2.0 mm²; the margin covers roughly a 70 %
 error in that column.
 
 The sibling figures in row 10 (0.65 mm² draft, 0.58 mm² drawn) are for other
@@ -123,14 +126,21 @@ Re-run `budget.py` and supersede this record if any of these happens:
 - the first floorplan shows a unit pitch, MOS factor or shared share above the
   values used here.
 
-A re-estimate above 2.0 mm² needs a new record. It does not move the bound by
-itself.
+A re-estimate above 2.0 mm² needs a new record.
 
-### How the bound is checked
+### Why this is not yet a bound
+
+The arithmetic reproduces, but placement and routing are unverified. The only
+[DRC record](../../layout/mim_parasitics/records/20261228-214500-4be62d2/findings.md)
+covers one capacitor. It establishes neither the 54 µm array pitch nor the space
+for power straps and guard rings, and only 0.146 mm² remains for error in them.
+
+### How the area will be measured
 
 On the eventual macro GDS, after DRC is clean and LVS matches: take the
 axis-aligned bounding box of all drawn shapes on all layers of the macro top
-cell. **Pass if width × height ≤ 2.0 mm².** The top-level pad ring and the
+cell. Report width × height against the 2.0 mm² planning estimate; a later
+record sets the bound from that measurement. The top-level pad ring and the
 external output capacitor are not part of that cell (row 10). Report the
 drawn MiM area and the `MIM.gR` result next to it; a clean default DRC run does
 not cover that recommendation.
@@ -152,35 +162,40 @@ circuit has no isolation switch. A dropped entry can return in a later record.
 | 3 Load current | Dropped | Closed-loop runs load 1 and 10 mA only. No record shows regulation above 10 mA, and row 3's 10 mA itself has no confirmed use case. |
 | 4 Ripple | Dropped | At 10 mA the measured ripple is 33.7 mVpp nominal and **76.4 mVpp hot**, with 10 nF and 0.05 Ω. The hot value exceeds the 60 mVpp Target figure at that capacitor, and nothing was run at the row's 100 nF, 0–0.10 Ω. Skipped-pulse ripple cannot be scaled to it by capacitance ratio. |
 | 5 Efficiency | Dropped | Measured at 10 mA: 54.2 % nominal and 55.8 % hot, with flying-plate parasitics and full clock and control power, below the 60 % Target. Nothing was measured at 5 mA (48.4 % at 1 mA). The ideal-clock study's 70 %+ values exclude driver and control power. |
-| 6 Startup | **Kept: ≤ 10 µs** | See below. |
-| 7a Shutdown current | Dropped | With #36's isolation fitted, its [earlier replay](https://github.com/2AMLogic/sg13g2-charge-pump/blob/d896824c7fa716d22f6588edc614f5e738a754db/sim/isolation/records/20261231-111624-607b1a6.md) reports **2.2–2.8 µA at 27 °C**, above the 1 µA Target; the latest record at that revision has no rows in this table. The sub-nA figure of #35 is for a circuit without isolation. |
-| 10 Area | Dropped | The estimate already uses all but 7.9 % of the bound on assumed factors. A smaller stretch area would be a guess, and reducing MiM needs a circuit study. |
+| 6 Startup | Stays `OPEN` | 10 µs is not established by the recorded runs. See below. |
+| 7a Shutdown current | Dropped | With an earlier revision of #36's isolation fitted, its [earlier replay](https://github.com/2AMLogic/sg13g2-charge-pump/blob/d896824c7fa716d22f6588edc614f5e738a754db/sim/isolation/records/20261231-111624-607b1a6.md) reports **2.2–2.8 µA at 27 °C**, above the 1 µA Target; the latest record at that revision has no rows in this table. The sub-nA figure of #35 is for a circuit without isolation. |
+| 10 Area | Dropped | The estimate already uses all but 7.9 % of the planning figure on assumed factors. A smaller stretch area would be a guess, and reducing MiM needs a circuit study. |
 
 ### Row 6 stretch
 
-**≤ 10 µs** from the 50 % point of the `EN` rise to the first `VOUT` ≥ 4.80 V,
-with `VIN` already settled, no load, 1 nF effective, ESR 0–0.10 Ω, output
-discharged; `VIN` 2.97–3.63 V, die −40 to 125 °C, all five MOS corners and the
-three MiM corners, with no row 8 `FAIL`.
+Candidate, **not set**: ≤ 10 µs from the 50 % point of the `EN` rise to the
+first `VOUT` ≥ 4.80 V.
 
-Evidence: `EN` rises from 0.30 to 0.35 µs. The output peak is above 4.80 V at
-2.59 µs nominal (5.041 V) and at 2.52 µs in the hot half-step run (5.083 V), so
-4.80 V was reached within 2.27 µs of the 50 % point **into 10 nF**, ten times
-the proposed capacitance. Reaching 4.80 V into 1 nF takes 4.8 nC; 10 µs needs
-0.48 mA on average, against the 10 mA the pump regulates.
+What the records show: `EN` rises from 0.30 to 0.35 µs. The output peak is above
+4.80 V at 2.59 µs nominal (5.041 V) and at 2.52 µs in the hot half-step run
+(5.083 V), so `VOUT` crossed 4.80 V within 2.27 µs of the 50 % point into 10 nF
+and 0.05 Ω, at two points, without the isolator.
 
-Differences from the recorded condition: 10 nF instead of 1 nF, two points
-instead of the grid, no series isolator, and no cold or 2.97 V run, where the
-clock rail is lowest. The 4× margin is for those. It is a proposal to verify in
-#37, not a qualified result. #36's loaded-clock traces reach about 5 V before
-their 8 µs event, which is consistent, but it records no startup time. Time
-into the row 4 capacitor stays `OPEN`.
+That does not establish the candidate. 1 nF needs only 4.8 nC to reach 4.80 V,
+but the 10 mA steady-state rating does not bound clock-rail startup, isolator
+turn-on or the first pump cycles at 2.97 V. #36's loaded-clock traces reach
+about 5 V before their 8 µs event, but record no startup time.
+
+To set it (#37): measure from the `EN` midpoint to the first crossing, with the
+integrated isolator, no load, `VIN` settled, output discharged, 1 nF effective
+at both ESR ends (0 and 0.10 Ω), all 45 PVT points × three MiM corners, with no
+row 8 `FAIL` in the stress check. Time into the row 4 capacitor stays `OPEN`.
 
 ## Consequences
 
-- Rows 5 and 7a: the current evidence misses their **Targets** (54 % against
-  60 %; 2.2–2.8 µA against 1 µA). This record changes neither. #36 to #38 own
-  them.
+- Rows 5 and 7a: the current evidence misses their **Targets**. This record
+  changes neither. #36 to #38 own them.
+  - Efficiency: 54 % against 60 %.
+  - Shutdown current: the 2.2–2.8 µA figure is **historical**, from an earlier
+    isolation circuit. The pinned circuit (`d896824`) misses 1 µA on its own
+    account: its always-connected 1.1 MΩ + 0.9 MΩ sense divider draws 1.815 µA
+    at 3.63 V. The whole-block total needs a fresh run.
+- Rows 6 and 10: the startup stretch and the area bound remain `OPEN`.
 - Row 4: the hot ripple needs a run at the row's capacitor (#37).
 - The `MIM.gR` excess needs a decision before layout is committed to these
   capacitor banks.

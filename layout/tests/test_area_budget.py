@@ -19,12 +19,19 @@ class AreaBudgetTest(unittest.TestCase):
         expected = {n for n, d in soa.inventory(text).items() if d.model != "mim_plate_par"}
         self.assertEqual(expected - names, set())
 
-    def test_estimate_is_inside_the_row_10_bound(self):
+    def test_unrecognised_capacitor_is_rejected(self):
+        text = read_fragment(budget.NETLIST) + "\nXCnew a 0 cap_cmim w=50u l=50u m=1\n"
+        with self.assertRaisesRegex(ValueError, "xcnew"):
+            budget.budget(text)
+
+    def test_estimate_matches_the_row_10_planning_figure(self):
         total = sum(budget.budget().values()) * (1 + budget.SHARED) / 1e6
-        self.assertLess(total, budget.BOUND_MM2)
+        self.assertLess(total, budget.PLANNING_MM2)
         spec = (ROOT / "spec/target-spec.md").read_text()
         row = next(line for line in spec.splitlines() if line.startswith("| 10 |"))
-        self.assertIn(f"≤ {budget.BOUND_MM2} mm²", row)
+        target = row.split("|")[3]
+        self.assertIn("`OPEN`", target)
+        self.assertIn(f"planning estimate {budget.PLANNING_MM2} mm²", target)
 
 
 if __name__ == "__main__":

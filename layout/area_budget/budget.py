@@ -1,4 +1,4 @@
-"""Schematic-stage macro area estimate behind target-spec row 10 (DR-0003).
+"""Schematic-stage macro area planning estimate for target-spec row 10 (DR-0003).
 
     python3 layout/area_budget/budget.py
 
@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "sim"))
 from harness.fragments import read_fragment  # noqa: E402
 
 NETLIST = ROOT / "design/regulated/doubler.spice"
-BOUND_MM2 = 2.0
+PLANNING_MM2 = 2.0  # planning figure, not a pass/fail bound
 
 # MiM unit pitch: plate + 2 x 0.6 um Metal5 enclosure (MIM.c) + spacing and feeds.
 PITCH_UM = {50.0: 54.0, 20.0: 24.0}
@@ -100,17 +100,21 @@ def resistor_um2(ohm):
     return ohm / RSH_OHM * R_WIDTH_UM * R_PITCH_UM
 
 
-def budget():
+def budget(text=None):
     """Component name -> footprint in um^2, before the shared allowance."""
-    mos, mim, poly, ohms = netlist_quantities(read_fragment(NETLIST))
+    mos, mim, poly, ohms = netlist_quantities(
+        read_fragment(NETLIST) if text is None else text)
+    unbudgeted = {n for n, *_ in mim}
 
-    def bank(prefixes):
-        return sum(m * PITCH_UM[w] ** 2 for n, w, _, m in mim if n.startswith(prefixes))
+    def bank(names):
+        picked = [c for c in mim if c[0] in names]
+        unbudgeted.difference_update(c[0] for c in picked)
+        return sum(m * PITCH_UM[w] ** 2 for _, w, _, m in picked)
 
     drivers = tuple(f"x{p}{i}." for p in "ab" for i in range(1, 7))
     switches = ("xmn", "xmp")
     rail = ("xpass",)
-    return {
+    parts = {
         "flying banks (200 units)": bank(("xc1", "xc2")),
         "clock-rail decoupling (133 units)": bank(("xcrail",)),
         "oscillator capacitors (5)": bank(("xcr1", "xcr2", "xcr3", "xcr4", "xcr5")),
@@ -126,6 +130,9 @@ def budget():
         "isolation/discharge resistors": resistor_um2(ISOLATION_OHM),
         "interface allowance": INTERFACE_UM2,
     }
+    if unbudgeted:
+        raise ValueError(f"capacitors in no footprint subtotal: {sorted(unbudgeted)}")
+    return parts
 
 
 def plate_area_um2():
@@ -143,7 +150,8 @@ def main():
     print(f"{'subtotal':40s} {subtotal / 1e6:8.4f} mm2")
     print(f"{f'shared allowance ({SHARED:.0%})':40s} {(total - subtotal) / 1e6:8.4f} mm2")
     print(f"{'estimate':40s} {total / 1e6:8.4f} mm2")
-    print(f"{'margin to bound':40s} {BOUND_MM2 - total / 1e6:8.4f} mm2 (bound {BOUND_MM2} mm2)")
+    print(f"{'margin to planning figure':40s} {PLANNING_MM2 - total / 1e6:8.4f} mm2 "
+          f"(planning {PLANNING_MM2} mm2)")
     print(f"{'drawn MiM plate area':40s} {plate_area_um2() / 1e6:8.4f} mm2")
 
 
