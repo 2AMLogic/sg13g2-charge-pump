@@ -1,0 +1,32 @@
+* Input isolation and output discharge (issue #36). Card order: d g s b.
+* The clock rail and the control circuit stay on vin; only the pump switches
+* are fed through the isolator. Probes are 0 V sources. Resistors are ideal.
+
+* Series isolator. Body and source sit on the pump side, so its body diode
+* conducts vin -> vpump only and an off switch blocks vpump -> vin.
+Viso vin isod 0
+XMiso isod gi vpump vpump sg13_hv_pmos w=10u l=0.5u ng=1 m=1000
+Rgs vpump gi 500k
+Rgon gi gon_sense 100k
+Vgon gon_sense gon 0
+* On only while ENABLE is high AND vin is up.
+XNonEn gon enable gonx 0 sg13_hv_nmos w=20u l=0.6u
+XNonVin gonx vsense 0 0 sg13_hv_nmos w=20u l=0.6u
+Rsense1 vin vsense 1meg
+Rsense2 vsense 0 1meg
+
+* Held rail. A diode-connected PMOS charges 60 MiM units from vin and blocks
+* when vin falls.
+XDhold vhold vhold vin vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=20
+XChold vhold 0 cap_cmim w=50u l=50u m=60
+* Fast turn-off: conducts from the held rail when vin falls below it, lifting
+* the isolator gate to its source. Needs no clock and no sustained vin.
+XMoff gi vin vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=200
+
+* Output discharge. Its gate is held up from vhold unless ENABLE and vin are
+* both present.
+Rdg vhold dg 500k
+XNdisEn dg enable disx 0 sg13_hv_nmos w=10u l=0.6u
+XNdisVin disx vsense 0 0 sg13_hv_nmos w=10u l=0.6u
+Vdis out disd 0
+XMdis disd dg 0 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=5

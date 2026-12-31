@@ -1,0 +1,11 @@
+* The doubler of ../candidates/doubler.spice with the NMOS switch drains on the
+* isolated input vpump (issue #36). The candidate fragment stays as studied.
+* Card order: d g s b.
+XC1 a clk cap_cmim w=50u l=50u m=100
+XP1 a clk 0 mim_plate_par m=100
+XC2 b clkb cap_cmim w=50u l=50u m=100
+XP2 b clkb 0 mim_plate_par m=100
+XMN1 vpump b a 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMN2 vpump a b 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=100
+XMP1 a b out out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
+XMP2 b a out out sg13_hv_pmos w=10u l=0.5u ng=1 m=250
