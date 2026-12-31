@@ -48,7 +48,7 @@ FAULTS = ("disable", "vin_zero", "abrupt", "vin_slow", "vin_disc", "restart", "r
           "restart_fast", "reenable", "clk_high", "clkb_high", "fast_ramp", "long_off", "early_fall")
 EARLY_US = 2.0          # supply lost while the output is still ramping
 PROBES = "vinput venable viso vdis vload vpass vdrivebleed".split()
-KEY_NODES = ("vin", "enable", "out", "a", "b", "vpump", "vdd", "clk", "clkb", "gi", "vhold", "dg")
+KEY_NODES = ("vin", "enable", "out", "a", "b", "vpump", "vdd", "clk", "clkb", "vhold", "dg", "uvok", "gi", "ng", "drive")
 
 
 @dataclass(frozen=True)
@@ -81,8 +81,8 @@ class Run:
 
     @property
     def maxstep_ns(self):
-        # The clock is stopped for nearly all of a current run.
-        return 2.0 if self.case == "current" else 0.5
+        # 2 ns aborted with "timestep too small" in most disabled-current runs.
+        return 0.5
 
 
 def runs():
@@ -218,7 +218,7 @@ def deck(pdk, run):
     lines.append(f".lib {root}/libs.tech/ngspice/models/cornerRES.lib res_typ")
     vectors = " ".join([*(f"v({n})" for n in nodes), *(f"i({p})" for p in PROBES)])
     # The plate-parasitic include is already inlined by read_fragment.
-    lines += [f".temp {temp}", ".options method=gear maxord=2", text, ".control",
+    lines += [f".temp {temp}", ".options method=gear maxord=2 itl4=100", text, ".control",
               *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files], "set numdgt=7", "set wr_singlescale",
               "set wr_vecnames", "set noaskquit", f"save {vectors}",
               f"tran 0.5n {run.stop_us}u 0 {run.maxstep_ns:g}n", f"wrdata wave.dat {vectors}", ".endc", ".end", ""]
