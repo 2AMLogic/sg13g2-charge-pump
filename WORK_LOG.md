@@ -12,6 +12,15 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-30
 
+- **PR #31**: Share batch unit hash checks across the clock and topology benches
+- **PR #32**: sim: use the parsed subset reason directly in harness run
+- **PR #29**: sim: reuse each candidate's saved nodes across topology and sequencing decks
+- **PR #27**: sim: doubler sizing record; no size passes the corner grid (#20)
+- **PR #24**: sim: add batch sizing and charge accounting for the doubler
+- **Issue #23** (closed): Make the clock bench reuse the topology bench's batch-unit hash checks
+- **Issue #17** (closed): Use the parsed subset reason directly in harness run
+- **Issue #26** (closed): Reuse each candidate’s saved nodes across topology and sequencing decks
+- **Issue #20** (closed): Size the doubler's switches, flying capacitors and clock, and report efficiency and ripple
 - **PR #22**: Simulate the doubler's stress when shutdown or start-up goes wrong (#19)
 - **PR #21**: sim: PDK-device oscillator, non-overlap drivers and their cost on the doubler (#6)
 - **Issue #19** (closed): Simulate the doubler's stress when shutdown or start-up goes wrong
