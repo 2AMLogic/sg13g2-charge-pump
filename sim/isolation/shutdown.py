@@ -8,13 +8,16 @@
 
 For a local replay, use `build ... --local`, run the generated requests
 with `klt sim --backend local-parallel` and the same pinned PDK, then use
-`record ... --local`. A partial replay lists missing units as unscored.
+`record ... --local`. By default, recording requires every planned trace
+to be scored. Use `record ... --partial` to save an incomplete replay for
+diagnosis.
 
 The circuit is design/regulated/doubler.spice with its real drivers. Every
 transient is scored by sim/harness/soa.py over the whole trace and again from
 the event edge.
 """
 
+import argparse
 import bisect
 import csv
 import datetime as dt
@@ -613,7 +616,7 @@ def collect_units(work, pdk, local):
     return units, outputs, remotes, local_versions, local_models
 
 
-def record(work, *, local=False):
+def record(work, *, local=False, partial=False):
     pdk = find_pdk()
     pins = toolchain.load_pins(SIM)
     if pdk.version != pins["pdk_version"]:
@@ -629,6 +632,12 @@ def record(work, *, local=False):
             points[name] = point
             table += [(name, *r) for r in rows]
 
+    unscored = {name: point["unscored"] for name, point in points.items() if "unscored" in point}
+    if unscored and not partial:
+        name = next(iter(unscored))
+        raise SystemExit(f"{len(unscored)} of {len(planned)} planned traces are unscored. "
+                         f"First: {name} ({unscored[name]}). "
+                         "Pass --partial to save a diagnostic record.")
     write_record(pdk.version, points, table, remotes, local_versions, local_models)
 
 
@@ -645,6 +654,7 @@ def write_record(pdk_version, points, table, remotes, local_versions, local_mode
             "client_klt_version": sorted({str(r.get("client_klt_version")) for r in remotes}),
             "pdk_stamp_comparison": "match" if remotes else None, "local_klt_version": sorted(local_versions),
             "local_pdk_models_sha256": local_models,
+            "coverage": "partial" if any("unscored" in point for point in points.values()) else "complete",
             "screen_v": SCREEN_V,
             "sources_sha256": {str(Path(p).resolve().relative_to(REPO)): regulated.sha(Path(p)) for p in inputs},
             "points": points}
@@ -677,10 +687,12 @@ def render(meta):
     lines = [f"# Shutdown and isolation record {meta['record_id']}", "",
              f"{provenance}, ngspice {engines}, PDK {meta['pdk']}. Stimuli are defined in "
              "`sim/isolation/shutdown.py`; the JSON and `.tsv.gz` beside this file hold every value and every "
-             f"device peak. Scored {scored} of {len(points)} planned traces.", "",
-             "## Runs", "",
-             "| run | FAIL | OPEN | OFF_TEMP | PASS | max MOS abs(VGS) (V, device) | junctions > 0.3 V | out at event / stop (V) |",
-             "|---|---:|---:|---:|---:|---|---:|---|"]
+             f"device peak. Scored {scored} of {len(points)} planned traces.", ""]
+    if scored != len(points):
+        lines += ["> **Partial record for diagnosis.** The unscored traces leave the planned verification incomplete.", ""]
+    lines += ["## Runs", "",
+              "| run | FAIL | OPEN | OFF_TEMP | PASS | max MOS abs(VGS) (V, device) | junctions > 0.3 V | out at event / stop (V) |",
+              "|---|---:|---:|---:|---:|---|---:|---|"]
     for name, p in points.items():
         if "unscored" in p:
             lines.append(f"| {name} | UNSCORED: {p['unscored']} | | | | | | |")
@@ -808,8 +820,17 @@ def render(meta):
 
 
 if __name__ == "__main__":
-    command, workdir = sys.argv[1], Path(sys.argv[2]).resolve()
-    commands = {"build": build, "record": record}
-    if command not in commands or sys.argv[3:] not in ([], ["--local"]):
-        raise SystemExit("usage: shutdown.py {build,record} <workdir> [--local]")
-    commands[command](workdir, local=bool(sys.argv[3:]))
+    parser = argparse.ArgumentParser(description="Build or record the shutdown and isolation study.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    build_command = commands.add_parser("build", help="generate decks and batch requests")
+    record_command = commands.add_parser("record", help="verify, score and publish the traces")
+    for command in (build_command, record_command):
+        command.add_argument("workdir", type=Path)
+        command.add_argument("--local", action="store_true", help="use the local replay workflow")
+    record_command.add_argument("--partial", action="store_true", help="allow an incomplete diagnostic record")
+    args = parser.parse_args()
+    workdir = args.workdir.resolve()
+    if args.command == "build":
+        build(workdir, local=args.local)
+    else:
+        record(workdir, local=args.local, partial=args.partial)

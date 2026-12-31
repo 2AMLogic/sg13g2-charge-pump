@@ -5,9 +5,8 @@ The [regulated doubler](regulation.md) now disconnects its pump switches from
 is [`regulated/protection.spice`](regulated/protection.spice); the pump with
 its isolated input is [`regulated/pump.spice`](regulated/pump.spice). Issue #36.
 
-The [results](#results) distinguish the verified fault traces from the
-remaining replay and sign-off work. The full corner grid belongs to #37.
-Numerical limits are proposals for #38.
+The [results](#results) report coverage of the isolation study. The full PVT
+and capacitor grid belongs to #37. Numerical limits are proposals for #38.
 
 ## Why the input needs a series switch
 
@@ -23,7 +22,7 @@ enough to prevent this: the supply falls in 10 ns and the output holds 10 nF.
 | Series isolator | `XMiso`, HV PMOS, 10,000 µm | Feeds only the pump switches. Source and body are on the pump side (`vpump`), so the body diode cannot conduct back into `VIN`. |
 | Isolator drive | `XNonEn`, `XNonVin`, `Rgs` 500 kΩ, `Rgon` 220 kΩ | Pulls the gate to about 31% of `vpump` while `EN` and `uvok` are high. The higher starting level reduces the swing needed to open the switch. |
 | Undervoltage comparator | `XUsense`/`XUref` pair, `XUload`/`XUmir`, `Rsense1/2` 1.1/0.9 MΩ, `Ruo1/2`, `XUfoot` | Compares 0.45·`VIN` with the trimmed reference (trip near 2.33 V). Off while `EN` is low; `uvok` is then held low. |
-| Held rail | `XDhold` (diode-connected HV PMOS), `XChold` (100 MiM units, about 375 pF) | Keeps a copy of `VIN` (less one forward drop) after the supply goes. |
+| Held rail | `XDhold` (HV PMOS with its gate on the compensated divider), `XChold` (100 MiM units, about 375 pF) | Charges through the PMOS source junction and holds charge after the supply falls. |
 | Fast turn-off | `XMoff`, HV PMOS, 6,500 µm, with the compensated VIN–hold divider | Lifts the isolator gate from the held rail as VIN falls. |
 | Slow turn-off | `XMoff2`, HV PMOS, 20 µm; `XUinv`, `XNng`, `XNngEn` | With `EN` high and `uvok` low, lifts the isolator gate to the held rail. |
 | Output discharge | `XMdis`, HV NMOS, 80 µm; `Rdg` 1 MΩ, `Rdg2` 6 MΩ; `XNdisEn`, `XNdisVin` | Gate at 6/7 of the held rail unless `EN` and `uvok` are both high. |
@@ -90,10 +89,13 @@ On the disconnected node the only bench load is the reference model's 20 µA
 
 ## Results
 
-Record [`20261231-120145-0131073`](../sim/isolation/records/20261231-120145-0131073.md) scored 53 of 123 planned traces on ngspice 47 and IHP-Open-PDK 0.3.0.
-The other 70 traces are marked `UNSCORED` in this replay.
-No scored required trace exceeded the 3.3 V limit.
-`OPEN` and `OFF_TEMPERATURE` checks remain in the record.
+The compensated held-rail circuit awaits the complete batch study. The
+[partial local replay](../sim/isolation/records/20261231-120145-0131073.md)
+at `d896824` scored 53 of 123 planned traces with ngspice 47 and
+IHP-Open-PDK 0.3.0. The missing cases include all 18 disabled-current points,
+all six slow supply falls, both stopped-phase families, and all six
+disconnect/restart runs. Its scored fault traces stayed within the 3.3 V
+screen and retain `OPEN` and `OFF_TEMPERATURE` device checks where applicable.
 
 - **Charged-output supply fall.** The maximum |VGS| across the 5 scored 25 ns fall cases was 3.248 V at ff, 27 °C and 2.97 V.
 - **VIN removed after shutdown.** At ff, 125 °C and 3.63 V, `XDhold` reached 2.719 V and `XMoff` reached 2.170 V. Both retain `OFF_TEMPERATURE`.
@@ -114,12 +116,12 @@ each phase in the same enabled burst.
 
 | Quantity | Replay measurement | Conditions | Proposed |
 |---|---|---|---|
-| Discharge to ≤ 0.1 V after disable | See the per-run discharge measurements | 10 nF, 0.05 Ω ESR | ≤ 10 µs |
-| Residual output | See the per-run discharge measurements | Same load and capacitor conditions | ≤ 10 mV from 10 µs |
+| Discharge to ≤ 0.1 V after disable | 1.68–3.64 µs (six disable traces) | 10 nF, 0.05 Ω ESR | ≤ 10 µs |
+| Residual output | 0.10–4.50 mV (peak over 13–14 µs, six disable traces) | Same load and capacitor conditions | ≤ 10 mV from 10 µs |
 | Isolation leakage, in→out | 0.053–0.065 µA (settled, 3 corners) | VIN driven, output clamped to 0 V, 490–500 µs | ≤ 0.5 µA |
 | Isolation leakage, out→in | 0.579–4.804 µA (some windows still drifting, 3 corners) | VIN clamped to 0 V, external 5 V source on the output during the off interval, 27.5–30 µs | ≤ 0.5 µA, OPEN |
-| Disabled supply current | See the per-run means | EN = 0 V, no load, output discharged, 190–200 µs | ≤ 1 µA at 27 °C (row 7a, proposed) |
-| Discharge path peak | See the per-run peak current | During the disable transient | ≤ 50 mA |
+| Disabled supply current | Unscored in this replay | EN = 0 V, no load, output discharged, 190–200 µs | ≤ 1 µA at 27 °C (row 7a, proposed) |
+| Discharge path peak | 18.51–33.45 mA (six disable traces) | During the disable transient | ≤ 50 mA |
 
 The forward leakage measurement uses the output clamp current. The record
 shows the isolator, discharge path, feedback branch and external capacitor
@@ -140,20 +142,40 @@ steps of 0.5 ns for the usual fault runs and 2 ns for the long current and
 forward leakage runs. The original default `reltol` aborted on stopped-clock
 decks. The #35 regulation sequences keep their solver settings.
 
-For a local replay, build in a fresh directory with
+## Reproduce
+
+On a batch-submit host with the pinned PDK, generate and run all three requests.
+
+```sh
+set -eu
+work=$(mktemp -d)
+python3 sim/isolation/shutdown.py build "$work"
+for job in faults long current; do
+    klt sim "$work/request-$job.json" --backend batch -o "$work/out-$job" \
+        --wait-for-capacity 600 --report-out "$work/out-$job/report.json"
+done
+python3 sim/isolation/shutdown.py record "$work"
+```
+
+Recording requires a scored trace for every planned run. Use `record --partial`
+to explicitly save diagnostic evidence when traces are missing or invalid.
+
+For a local diagnostic replay, build in a fresh directory with
 `python3 sim/isolation/shutdown.py build <workdir> --local`. Run the generated
 requests via `klt sim --backend local-parallel`, with the same `PDK_ROOT` and
 each report written to its `out-<job>/report.json`. Run
-`python3 sim/isolation/shutdown.py record <workdir> --local` to verify and
-score the completions.
+`python3 sim/isolation/shutdown.py record <workdir> --local --partial` to
+verify, score and mark incomplete coverage in the record.
 
 ## What the block does not cover
 
 - **A voltage forced onto `VOUT` of a block that was never powered.** The held
-  rail is empty, so the discharge device is off and the pump latches with more
-  than 3.3 V across three gates (`held_out_cold`: 5.2 V, `FAIL`). The same
-  must be expected once the held rail has leaked away while an external source
-  still drives `VOUT`. The longest span simulated is 92 µs after supply loss.
+  rail is empty, so the discharge device is off. The
+  [pre-review record](../sim/isolation/records/20261231-111624-607b1a6.md)
+  measured more than 3.3 V across three gates in this condition. The
+  `held_out_cold` trace for the compensated held-rail circuit is unscored.
+  The same condition can arise once the held rail leaks away while an external
+  source drives `VOUT`.
   `VOUT` must not be driven while the block is unpowered.
 - **An external source holding `VOUT` up.** While the held rail lasts, the
   discharge device sinks current from that source, limited only by the device.

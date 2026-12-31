@@ -1,7 +1,10 @@
 """Isolation topology, fault stimuli and discharge timing (issue #36)."""
 
+import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -93,8 +96,6 @@ def test_forward_leak_uses_output_terminal_and_checks_settling(clamp):
 
 @pytest.mark.parametrize("bad", ["report-deck", "unit-deck", "missing-unit", "waveform", "coverage", None])
 def test_record_verifies_output_before_scoring(tmp_path, bad):
-    import json
-
     name = "vin_zero_noload_tt27"
     deck = tmp_path / f"{name}.cir"
     deck.write_text("planned deck")
@@ -129,6 +130,43 @@ def test_record_verifies_output_before_scoring(tmp_path, bad):
     else:
         time, waves = shutdown.checked_trace(verified, ["out"], [], 0.5)
         assert time[-1] == 1e-9 and max(waves["out"]) == 0
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_record_requires_explicit_partial_coverage(tmp_path, monkeypatch, missing):
+    run = shutdown.Run("vin_zero", "tt27")
+    point = {"counts": {"FAIL": 1, "OPEN": 0, "OFF_TEMPERATURE": 0, "PASS": 0},
+             "fail": [{"device": "xmn1", "check": "vgs", "peak_v": 3.4}],
+             "max_hv_vgs": (3.4, "xmn1"), "screen": [],
+             "at_event": {"out": 5}, "at_stop": dict.fromkeys(shutdown.KEY_NODES, 0)}
+    if missing:
+        point = {"unscored": "simulation unit missing"}
+    monkeypatch.setattr(shutdown, "HERE", tmp_path)
+    monkeypatch.setattr(shutdown, "find_pdk", lambda: SimpleNamespace(version="0.3.0"))
+    monkeypatch.setattr(shutdown, "collect_units", lambda *_: ({}, {}, [], set(), {}))
+    monkeypatch.setattr(shutdown, "runs", lambda: (run,))
+    monkeypatch.setattr(shutdown.regulated, "CASES", ())
+    monkeypatch.setattr(shutdown, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(shutdown, "score_run", lambda job: (job[0], point, []))
+
+    if missing:
+        with pytest.raises(SystemExit, match="1 of 1 planned traces are unscored.*--partial"):
+            shutdown.record(tmp_path)
+        assert not (tmp_path / "records").exists()
+        shutdown.record(tmp_path, partial=True)
+    else:
+        shutdown.record(tmp_path)
+
+    record, = (tmp_path / "records").glob("*.json")
+    meta = json.loads(record.read_text())
+    markdown = record.with_suffix(".md").read_text()
+    assert meta["coverage"] == ("partial" if missing else "complete")
+    if missing:
+        assert "Partial record for diagnosis" in markdown
+        assert "UNSCORED: simulation unit missing" in markdown
+    else:
+        assert "Partial record" not in markdown
+        assert "| xmn1 / vgs | 3.4 |" in markdown
 
 
 def test_regulation_stress_covers_every_device_after_disable():
