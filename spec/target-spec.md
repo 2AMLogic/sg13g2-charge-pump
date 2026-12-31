@@ -30,7 +30,10 @@ Unless a row says otherwise:
   supplies its own clock rail from `VIN` and generates its clock phases and
   control signals.
 - **Stress** is checked over the whole transient: start from a discharged
-  output, no load, load step, load release, shutdown.
+  output, no load, load step, load release, shutdown, loss of supply with the
+  output charged, and restart. Supply loss is run two ways, `VIN` driven to
+  0 V and `VIN` physically disconnected. Restart begins with charge still on
+  the output and flying nodes, including after a 40 ns outage.
 
 "PS" below is the
 [SG13G2 process specification](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/v0.3.0/ihp-sg13g2/libs.doc/doc/SG13G2_os_process_spec.pdf)
@@ -45,16 +48,16 @@ Stretch entry that is `OPEN` is settled by issue #12.
 | # | Parameter | Target | Stretch | Test condition and corners | Source | Settled by | Status |
 |---|---|---|---|---|---|---|---|
 | 1 | Input supply (`VIN`) | 3.3 V ± 10 % (2.97–3.63 V), −40 to 125 °C die temperature | — | Fixed 3.3 V rail. Qualify pump operation over all 45 points with the pump's own clock rail and gate drive, including 3.63 V startup and shutdown | [`sky130-charge-pump` draft](https://github.com/2AMLogic/sky130-charge-pump/blob/c6c41a62b28855fd83b8c90a5aef1c926a12ba74/README.md); evidence in DR-0001 | #34 | `proposed` |
-| 2 | Regulated output (`VOUT`) | 5.00 V ± 4 % (4.80–5.20 V), **conditional** on closed-loop verification and disposition of unresolved stress limits | `OPEN` | DC average at 0 and 10 mA across the full grid and capacitor corners, including reference, divider and comparator error. Check stress over the full transient | DR-0001; ideal-clock study (#5) | #34 and DR-0002 | `proposed` |
+| 2 | Regulated output (`VOUT`) | 5.00 V ± 4 % (4.80–5.20 V), **conditional** on closed-loop verification and disposition of unresolved stress limits | `OPEN` | DC average at 0 and 10 mA across the full grid and capacitor corners, including reference, divider and comparator error. Check stress over the full transient | DR-0001; ideal-clock study (#5) | #34, [#40](https://github.com/2AMLogic/sg13g2-charge-pump/issues/40) and DR-0002 | `proposed` |
 | 3 | Load current | ≥ 10 mA continuous while enabled | `OPEN` | `VOUT` inside row 2 at steady 10 mA, full grid and capacitor corners | Sibling drafts and the example external bridge load in DR-0001 | #34 (use case and continuous-load evidence) | `proposed` |
 | 4 | Output ripple at 10 mA | ≤ 60 mVpp design target, conditional on closed-loop verification | `OPEN` | Peak to peak over complete steady-state regulation cycles, full grid and capacitor corners. External `COUT` = 100 nF effective at operating bias and temperature, ESR 0–0.10 Ω | Sibling draft and droop budget in DR-0001 | #34 | `proposed` |
 | 5 | Power efficiency | ≥ 60 % at both 5 and 10 mA, conditional on closed-loop verification | `OPEN` | Regulated output at `tt`, 27 °C, 3.3 V. Divide average load power by average input power from `VIN`, including the clock rail, drivers, control and flying-capacitor plate parasitic | Sibling target and input-current budget in DR-0001 | #34 | `proposed` |
 | 6 | Startup from `EN` | ≤ 50 µs to 4.80 V into 1 nF, no load. Time into the row 4 capacitor is `OPEN` | `OPEN` | `EN` rise from a discharged output, full grid. Repeat at no load with row 4 capacitance and ESR. Check stress throughout | Sibling draft and charge budget in DR-0001 | #34 | `proposed` |
 | 7a | Shutdown current | ≤ 1 µA from `VIN` at 27 °C | `OPEN` | `EN` = 0, all five MOS corners, 3.63 V, output discharged, whole block in the deck. Report 125 °C current alongside the 27 °C result at the same bias and corners | Sibling draft and leakage budget in DR-0001 | #34 | `proposed` |
 | 7b | Output state in shutdown | Isolate `VIN` and `VOUT` in both directions, including body-diode paths, and discharge `VOUT` to ground inside the block. Maximum discharge time, residual voltage and isolation leakage are `OPEN` | — | Disable from 5.20 V at no load with the row 4 capacitor and ESR. Measure time and residual voltage, and check leakage in both directions separately from pulldown current. Check stress across the full grid | DR-0001; fault-sequencing study (#19) | #34 | `proposed` |
-| 8 | Gate stress, high-voltage devices | Foundry maximum \|`VGS`\| = 3.3 V at 27 °C for L ≥ 0.6 µm (NMOS, iNMOS) or ≥ 0.5 µm (PMOS). Shorter gates have no sourced bound and fail the project check | — | Check every device throughout the transient. Reject \|`VGS`\| > 3.3 V anywhere in the full grid. At −40 or 125 °C, an in-range peak is `OFF_TEMPERATURE` and remains unresolved | PS §2.4–§2.6, pp. 9–10; DR-0002 | Other temperatures: `OPEN`, see below | **RATIFIED** |
-| 9a | Gate-drain, gate-body, drain-source and well stress | `OPEN` | — | Every peak reported by device and pair; never counted as passed | The process specification states no operating limit; model-file figures are not adopted (table below; DR-0002) | `OPEN`, see below | `proposed` |
-| 9b | Forward bias of any body or well junction | `OPEN` (siblings check ≤ 0.3 V; not adopted) | — | As 9a | No operating limit is published (DR-0002) | `OPEN`, see below | `proposed` |
+| 8 | Gate stress, high-voltage devices | Foundry maximum `VGS` ≤ 3.3 V at 27 °C for L ≥ 0.6 µm (NMOS, iNMOS) or ≥ 0.5 µm (PMOS). The project applies it to \|`VGS`\|, in both directions; that is its own reading. Shorter gates have no sourced bound and fail the project check | — | Check every device throughout the transient, including the supply-loss and restart cases of the common test conditions. Reject \|`VGS`\| > 3.3 V anywhere in the full grid. At −40 or 125 °C, an in-range peak is `OFF_TEMPERATURE` and remains unresolved | PS §2.4–§2.6, pp. 9–10; DR-0002 | Other temperatures: `OPEN`, [#40](https://github.com/2AMLogic/sg13g2-charge-pump/issues/40) | **RATIFIED** |
+| 9a | Gate-drain, gate-body, drain-source and well stress | `OPEN` | — | Every peak reported by device and pair; never counted as passed | The process specification states no operating limit; model-file figures are not adopted (table below; DR-0002) | [#40](https://github.com/2AMLogic/sg13g2-charge-pump/issues/40) | `proposed` |
+| 9b | Forward bias of any body or well junction | `OPEN` (siblings check ≤ 0.3 V; not adopted) | — | As 9a | No operating limit is published (DR-0002) | [#40](https://github.com/2AMLogic/sg13g2-charge-pump/issues/40) | `proposed` |
 | 10 | Area | `OPEN` (siblings: ≤ 0.65 mm² draft, 0.58 mm² drawn) | `OPEN` | Bounding box of the DRC-clean, LVS-matched macro, including on-block capacitors, switches and isolation, clock and regulation circuitry, routing, wells and guard rings. Exclude the top-level pad ring and external capacitor | DR-0001 and the sizing study (#20) | #12 | `proposed` |
 
 The README draft has 11 rows. Here its "shutdown current and output state" row
@@ -65,10 +68,14 @@ stress are 9a and 9b.
 
 This table summarises
 [DR-0002](decision-records/DR-0002-stress-limits.md), which is its source; a
-change starts there. An entry is an operating limit on the magnitude, with its
-page, or `OPEN`. The `VGS` numbers hold only at the temperature shown.
+change starts there. An entry is a sourced `VGS` number, with its page, or
+`OPEN`. The process specification writes `VGS ≤ …` with no absolute value, for
+PMOS too; applying each number to the magnitude, in both directions, is this
+project's reading (DR-0002). The `VGS` numbers hold only at the temperature
+shown.
 
-DR-0002 found no limit for the `OPEN` entries. What remains is an operator
+DR-0002 found no limit for the `OPEN` entries; [#40](https://github.com/2AMLogic/sg13g2-charge-pump/issues/40) tracks their disposition,
+and that of other temperatures. What remains is an operator
 decision: ask IHP, and until then say whether design work may use DR-0002's
 proposed screens (not in force, and never a pass). Before tape-out, each entry
 still `OPEN` needs a sourced limit or a reviewed risk acceptance naming the

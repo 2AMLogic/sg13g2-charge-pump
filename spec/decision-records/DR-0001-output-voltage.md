@@ -44,6 +44,11 @@ startup and no load, which the full pump must repeat with its own gate drive.
 
 ## Outputs compared
 
+Both options are compared with the same load: a passive off-chip load, so that
+the load puts no gate on `VOUT`. A consumer that drives a ground-referenced
+gate directly from `VOUT` is a different case. It rules out A (no SG13G2 gate
+is rated for 5 V) and limits B to about 3.17 V ± 4 % (3.3 V / 1.04).
+
 ### A: 3.3 V in, 5.0 V out
 
 - **Stages.** One cross-coupled doubler. Ideal unloaded output is `VIN` plus the
@@ -81,17 +86,17 @@ startup and no load, which the full pump must repeat with its own gate drive.
   1.32 V.
 - **Switches.** 3.3 V nodes need HV devices (threshold up to 0.77 V, PS p. 9)
   with only about 1.08 V of clock, so gate boosting would be needed.
-- **Stress.** Lower internal voltages than A, but **not free of rating
-  problems**: 3.3 V + 4 % is 3.43 V, over the 3.3 V HV gate limit for any load
-  that puts `VOUT` on a gate. A legal version would have to target about
-  3.17 V ± 4 %.
+- **Stress.** Lower node voltages than A. `VOUT` can reach 3.43 V, which is
+  above the 3.3 V gate figure, but a rail voltage alone does not show that any
+  internal device exceeds it: that depends on each gate's drive and source. As
+  for A, the gate-to-source waveform of every device must be checked through
+  the whole transient. B has not been simulated.
 
 ### Why A
 
 B changes the input rail the block is meant to run from, needs about nine times
 the flying capacitance and a harder switch drive, has a lower efficiency
-ceiling, and at 3.3 V ± 4 % does not itself clear the gate limit. Its real
-advantage is that no node needs to sit near 5 V. A's weakness is exactly that,
+ceiling. Its real advantage is that no node needs to sit near 5 V. A's weakness is exactly that,
 which is why row 2 is conditional.
 
 For the market review: A keeps the sibling blocks' output, but SG13G2 has no
@@ -196,7 +201,9 @@ specification states one, which is `VGS`. It says 3.3 V "Maximum" at **27 °C**
 for HV devices and 1.65 V at **125 °C** for LV. The project uses these numbers
 as rejection thresholds across the grid. Above the threshold the check is
 `FAIL`. Within the threshold away from the stated temperature the check is
-`OFF_TEMPERATURE`, and the report remains at least `INCOMPLETE`. The sources
+`OFF_TEMPERATURE`, and the report remains at least `INCOMPLETE`. The
+specification writes `VGS ≤ …` without an absolute value; applying the number
+to the magnitude in both directions is the project's reading. The sources
 for every pair are in
 [DR-0002](DR-0002-stress-limits.md).
 
@@ -228,7 +235,7 @@ hold off 5.0 V: the shutdown discharge path, and every other device that sees
 
 - Nothing can report a full stress pass while any pair is `OPEN`. Before
   tape-out each such pair needs a sourced limit or an explicit, reviewed risk
-  acceptance (DR-0002).
+  acceptance (DR-0002). [#40](https://github.com/2AMLogic/sg13g2-charge-pump/issues/40) tracks these and the other-temperature entries.
 - This record does not ratify the checker's limits table
   ([`soa_limits.json`](../../sim/harness/soa_limits.json)).
 - Rows 1–7, 9 and 10 need further records.
