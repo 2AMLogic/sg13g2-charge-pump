@@ -1,0 +1,18 @@
+* EN switches the upper arm of the gate-bias network. The 30k/30k divider
+* limits the header's |VGS|. The large NMOS follower supplies the loaded
+* clock rail from VIN. Both the ring and its decision buffers use that rail.
+Vbias vin biasin 0
+Rbias1 biasin bar 30k
+Rbias2 bar footr 30k
+Xbias footr enable 0 0 sg13_hv_nmos w=12u l=0.6u
+Vgate vin gatein 0
+Xheader h bar gatein vin sg13_hv_pmos w=20u l=0.5u
+Rup h drive 1k
+Rdown drive drive_sense 80k
+Vdrivebleed drive_sense 0 0
+Xoff enable off vdd cg_inv
+Xreset drive off 0 0 sg13_hv_nmos w=8u l=0.6u
+XresetCmd cmd off 0 0 sg13_hv_nmos w=2u l=0.6u
+Vcmp vdd avdd 0
+XringEn0 cmd pre vdd cg_inv
+XringEn1 pre en vdd cg_inv

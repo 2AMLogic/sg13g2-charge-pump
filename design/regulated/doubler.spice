@@ -1,0 +1,8 @@
+* Integrated pulse-skipping doubler. Connect VIN (vin), VOUT (out), ENABLE
+* (enable), trimmed reference (ref) and common ground. vdd is the clock rail.
+.include ../../layout/mim_parasitics/plate_parasitics.spice
+.include ../candidates/doubler.spice
+.include ../clock/ring-drivers.spice
+.include control.spice
+.include pulse-skip.spice
+.include complementary.spice

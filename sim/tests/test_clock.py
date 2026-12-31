@@ -41,7 +41,7 @@ def test_overlaps_reports_time_rail_and_common_voltage():
 
 
 def test_complementary_control_cuts_both_feedbacks_only():
-    text = (SIM.parent / "design/clock/clock.spice").read_text()
+    text = cb.included("non_overlap")["clock.spice"]
     control = cb.complementary(text)
     changed = [(a, b) for a, b in zip(text.splitlines(), control.splitlines(), strict=True) if a != b]
     assert [b.split()[:3] for _, b in changed] == [["Xnora", "cka", "0"], ["Xnorb", "ckb", "0"]]
@@ -50,7 +50,7 @@ def test_complementary_control_cuts_both_feedbacks_only():
 
 
 def test_every_clock_gate_is_long_enough_for_the_stated_bound():
-    devices = cb.soa.inventory(*(p.read_text() for p in cb.SOURCES))
+    devices = cb.soa.inventory(*cb.included("non_overlap").values())
     for d in devices.values():
         if d.model.startswith("sg13_hv"):
             assert d.length_um >= (0.6 if d.model.endswith("nmos") else 0.5) - 1e-9, d.name

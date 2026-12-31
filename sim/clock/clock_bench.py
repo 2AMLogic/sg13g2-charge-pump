@@ -29,6 +29,7 @@ sys.path.insert(0, str(SIM / "topology"))
 
 from harness import soa, toolchain, waveform  # noqa: E402
 from harness.corners import FAMILIES, resolve_corners  # noqa: E402
+from harness.fragments import read_fragment  # noqa: E402
 from harness.pdk import find_pdk, load_config  # noqa: E402
 import topology_compare as topo  # noqa: E402
 
@@ -102,7 +103,7 @@ def complementary(text):
 
 def included(variant):
     """File name -> text of everything a variant's deck includes."""
-    files = {p.name: p.read_text() for p in SOURCES}
+    files = {p.name: read_fragment(p) for p in SOURCES}
     if variant == "complementary":
         files[VARIANTS[variant]] = complementary(files.pop("clock.spice"))
     return files
@@ -370,8 +371,9 @@ def make_record(work, note=None):
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
     rid = f"{stamp}-{topo.git('rev-parse', '--short', 'HEAD')}"
     remote = report.get("environment", {}).get("remote") or {}
-    hashed = [Path(__file__).resolve(), *SOURCES, SIM / "topology/topology_compare.py", SIM / "harness/soa.py",
-              SIM / "harness/pdk.py", SIM / "harness/toolchain.py",
+    hashed = [Path(__file__).resolve(), *SOURCES, REPO / "design/clock/ring-drivers.spice",
+              REPO / "design/clock/interlock.spice", SIM / "topology/topology_compare.py", SIM / "harness/soa.py",
+              SIM / "harness/pdk.py", SIM / "harness/fragments.py", SIM / "harness/toolchain.py",
               SIM / "harness/soa_limits.json", SIM / "harness/waveform.py", SIM / "toolchain.json", SIM / "pdk.json"]
     return {
         "record_id": rid, "note": note, "tran": TRAN, "scenarios_s": SCENARIOS,

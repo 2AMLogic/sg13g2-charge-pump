@@ -1,0 +1,55 @@
+* Ring and loaded drivers shared by the open-loop and regulated doublers.
+* Supply vdd, ring enable en, phase logic inputs cka/ckb and outputs ya/yb.
+* MOS card order is D G S B. Grounds are common.
+
+.subckt cg_inv a y vdd k=1
+XN y a 0 0 sg13_hv_nmos w=2u l=0.6u ng=1 m={k}
+XP y a vdd vdd sg13_hv_pmos w=5u l=0.5u ng=1 m={k}
+.ends
+
+.subckt cg_nand2 a b y vdd
+XN1 y a x 0 sg13_hv_nmos w=4u l=0.6u ng=1 m=1
+XN2 x b 0 0 sg13_hv_nmos w=4u l=0.6u ng=1 m=1
+XP1 y a vdd vdd sg13_hv_pmos w=5u l=0.5u ng=1 m=1
+XP2 y b vdd vdd sg13_hv_pmos w=5u l=0.5u ng=1 m=1
+.ends
+
+.subckt cg_nor3 a b c y vdd
+XN1 y a 0 0 sg13_hv_nmos w=2u l=0.6u ng=1 m=1
+XN2 y b 0 0 sg13_hv_nmos w=2u l=0.6u ng=1 m=1
+XN3 y c 0 0 sg13_hv_nmos w=2u l=0.6u ng=1 m=1
+XP1 p1 a vdd vdd sg13_hv_pmos w=10u l=0.5u ng=1 m=1
+XP2 p2 b p1 vdd sg13_hv_pmos w=10u l=0.5u ng=1 m=1
+XP3 y c p2 vdd sg13_hv_pmos w=10u l=0.5u ng=1 m=1
+.ends
+
+* Five-stage ring, gated by en. MiM delay capacitors, bottom plate grounded.
+Xosc0 en r5 r1 vdd cg_nand2
+XCR1 r1 0 cap_cmim w=20u l=20u
+Xosc1 r1 r2 vdd cg_inv
+XCR2 r2 0 cap_cmim w=20u l=20u
+Xosc2 r2 r3 vdd cg_inv
+XCR3 r3 0 cap_cmim w=20u l=20u
+Xosc3 r3 r4 vdd cg_inv
+XCR4 r4 0 cap_cmim w=20u l=20u
+Xosc4 r4 r5 vdd cg_inv
+XCR5 r5 0 cap_cmim w=20u l=20u
+
+* Complementary inputs to the phase logic.
+Xbuf0 r5 c0 vdd cg_inv
+Xbuf1 c0 cka vdd cg_inv k=2
+Xbuf2 cka ckb vdd cg_inv k=2
+
+* Tapered drivers, six inversions.
+Xa1 ya a1 vdd cg_inv k=3
+Xa2 a1 a2 vdd cg_inv k=9
+Xa3 a2 a3 vdd cg_inv k=27
+Xa4 a3 a4 vdd cg_inv k=81
+Xa5 a4 a5 vdd cg_inv k=250
+Xa6 a5 clk vdd cg_inv k=1000
+Xb1 yb b1 vdd cg_inv k=3
+Xb2 b1 b2 vdd cg_inv k=9
+Xb3 b2 b3 vdd cg_inv k=27
+Xb4 b3 b4 vdd cg_inv k=81
+Xb5 b4 b5 vdd cg_inv k=250
+Xb6 b5 clkb vdd cg_inv k=1000

@@ -1,0 +1,27 @@
+* VIN-powered differential amplifier, gated tail, clock-rail source follower.
+* The bench supplies VIN, ENABLE (2.5 V high) and the trimmed reference interface.
+* Top-level 0 V probes separate the two mirror arms and the pass-device current.
+Vleft avdd vl 0
+Vright avdd vr 0
+Xpload1 mirror mirror vl avdd sg13_hv_pmos w=8u l=1u
+Xpload2 cmd mirror vr avdd sg13_hv_pmos w=8u l=1u
+Xref mirror ref tail 0 sg13_hv_nmos w=20u l=1u
+Xfb cmd fb tail 0 sg13_hv_nmos w=20u l=1u
+Rtail tail tail_sense 4k
+Vtail tail_sense foot 0
+Xtail foot enable 0 0 sg13_hv_nmos w=12u l=0.6u
+Rreset cmd reset_sense 3meg
+Vbleed reset_sense 0 0
+
+* Divider is interrupted above the feedback tap. The bottom arm holds FB low
+* in shutdown. Ground is the resistor substrate terminal.
+Vdiv out top 0
+Xrt1 top mid1 0 rhigh w=1u l=15u
+Xrt2 mid1 mid2 0 rhigh w=1u l=15u
+Xrt3 mid2 sw 0 rhigh w=1u l=15u
+Xdiv sw enable fb 0 sg13_hv_nmos w=50u l=0.6u
+Xrb fb 0 0 rhigh w=1u l=12u
+
+Vpass vin vp 0
+Xpass vp drive vdd 0 sg13_hv_nmos w=10u l=0.6u m=1800
+Xcrail vdd 0 cap_cmim w=50u l=50u m=133
