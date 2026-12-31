@@ -24,8 +24,9 @@ XChold vhold 0 cap_cmim w=50u l=50u m=60
 XMoff gi vin vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=200
 
 * Output discharge. Its gate is held up from vhold unless ENABLE and vin are
-* both present.
-Rdg vhold dg 500k
+* both present. The divider keeps 6/7 of vhold, which can reach 3.5 V.
+Rdg vhold dg 1meg
+Rdg2 dg 0 6meg
 XNdisEn dg enable disx 0 sg13_hv_nmos w=10u l=0.6u
 XNdisVin disx vsense 0 0 sg13_hv_nmos w=10u l=0.6u
 Vdis out disd 0

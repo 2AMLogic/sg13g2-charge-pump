@@ -44,8 +44,9 @@ CORNERS = {
     "ffm40": ("mos_ff", "cap_wcs", -40, 3.63),
 }
 FAULTS = ("disable", "vin_zero", "abrupt", "vin_slow", "vin_disc", "restart", "restart_en_held",
-          "restart_fast", "reenable", "clk_high", "clkb_high", "fast_ramp", "long_off")
-PROBES = "vinput venable viso vdis vload".split()
+          "restart_fast", "reenable", "clk_high", "clkb_high", "fast_ramp", "long_off", "early_fall")
+EARLY_US = 2.0          # supply lost while the output is still ramping
+PROBES = "vinput venable viso vdis vload vpass vdrivebleed".split()
 KEY_NODES = ("vin", "enable", "out", "a", "b", "vpump", "vdd", "clk", "clkb", "gi", "vhold", "dg")
 
 
@@ -69,11 +70,18 @@ class Run:
     @property
     def stop_us(self):
         return {"long_off": 100, "clk_high": 14, "clkb_high": 14, "vin_slow": 18, "fast_ramp": 10,
-                "current": 30, "leak_in_out": 30, "leak_out_in": 30, "held_out_cold": 12}.get(self.case, 14)
+                "current": 200, "vin_disc": 40, "early_fall": 10, "leak_in_out": 30, "leak_out_in": 30, "held_out_cold": 12}.get(self.case, 14)
 
     @property
     def event_us(self):
+        if self.case == "early_fall":
+            return EARLY_US
         return 0.0 if self.case in ("fast_ramp", "held_out_cold") else EVENT_US
+
+    @property
+    def maxstep_ns(self):
+        # The clock is stopped for nearly all of a current run.
+        return 2.0 if self.case == "current" else 0.5
 
 
 def runs():
@@ -127,6 +135,8 @@ def supplies(run):
         return [(0, 0), (0.002, vin)], on
     if case == "vin_disc":
         return up, on
+    if case == "early_fall":
+        return up + [(EARLY_US, vin), (EARLY_US + f, 0)], on
     if case == "held_out_cold":
         return [(0, 0), (1, 0)], [(0, 0), (1, 0)]
     raise ValueError(case)
@@ -143,6 +153,8 @@ def stimulus(run):
                   "Sfeed supply vin conn 0 feed", ".model feed sw(vt=0.5 vh=0 ron=0.01 roff=1e12)",
                   f"Cvin vin 0 {CRAIL_F:g}"]
     load = pwl((0, 0), (LOAD_US, 0), (LOAD_US + 0.02, 0.01 if run.load else 0))
+    if run.case == "early_fall":
+        load = pwl((0, 0), (1, 0), (1.02, 0.01 if run.load else 0))
     if run.case == "fast_ramp":
         load = pwl((0, 0.01 if run.load else 0), (1, 0.01 if run.load else 0))
     lines += [
@@ -208,7 +220,7 @@ def deck(pdk, run):
     lines += [f".temp {temp}", ".options method=gear maxord=2", text, ".control",
               *[f"pre_osdi {rel(p)}" for p in pdk.osdi_files], "set numdgt=7", "set wr_singlescale",
               "set wr_vecnames", "set noaskquit", f"save {vectors}",
-              f"tran 0.5n {run.stop_us}u 0 0.5n", f"wrdata wave.dat {vectors}", ".endc", ".end", ""]
+              f"tran 0.5n {run.stop_us}u 0 {run.maxstep_ns:g}n", f"wrdata wave.dat {vectors}", ".endc", ".end", ""]
     return "\n".join(lines)
 
 
@@ -325,12 +337,17 @@ def measure(run, time, waves, devices):
         point["at_return"] = state(back)
         point["clock_resume_us"] = None if resume is None else resume / US
         point["at_resume"] = None if resume is None else state(resume)
+    if run.case in ("clk_high", "clkb_high"):
+        point["stopped_state"] = state(9.9 * US)  # stopped, before VIN falls
+    if run.case == "current":
+        k, m = span(time, stop - 10 * US, stop)
+        point["rail_branches_peak_a"] = {n: max(map(abs, waves[n][k:m])) for n in ("vpass", "vdrivebleed")}
     if run.case == "vin_disc":
         point["vin_of_t"] = {f"{d:g}": round(at(time, waves["vin"], event + d * US), 4)
-                             for d in (0, 0.01, 0.03, 0.1, 0.3, 1, 3, 6)}
+                             for d in (0, 0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30)}
     if run.case in ("disable", "current"):
         t_done = settle_time(time, waves["out"], event, DISCHARGED_V)
-        lo, hi = stop - (5 if run.case == "current" else 1) * US, stop
+        lo, hi = stop - (10 if run.case == "current" else 1) * US, stop
         i, j = span(time, event, stop)
         k, m = span(time, lo, hi)
         supply = [-x for x in waves["vinput"]]
@@ -498,11 +515,25 @@ def render(meta):
             if s:
                 when = "supply/EN return" if label == "at_return" else f"first clock edge {p['clock_resume_us']:.3f} us"
                 lines.append(f"| {name} | {when} | {s['vin']} | {s['out']} | {s['a']} | {s['b']} | {s['vpump']} |")
+    lines += ["", "## Node state at the end of each run", "",
+              "| run | vin | out | a | b | vpump | vdd | vhold |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for name, p in good.items():
+        s = p.get("at_stop")
+        if s:
+            lines.append("| " + " | ".join([name, *(f"{s[n]:.3f}" for n in
+                         ("vin", "out", "a", "b", "vpump", "vdd", "vhold"))]) + " |")
+    lines += ["", "## Stopped phase, before VIN falls (9.9 us)", "",
+              "| run | clk | clkb | vdd | out | a | b |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for name, p in good.items():
+        s = p.get("stopped_state")
+        if s:
+            lines.append("| " + " | ".join([name, *(f"{s[n]:.3f}" for n in
+                         ("clk", "clkb", "vdd", "out", "a", "b"))]) + " |")
     lines += ["", "## Disconnected feed: VIN after the switch opens (V)", "", "| run | values at +us |", "|---|---|"]
     lines += [f"| {n} | {', '.join(f'{k}: {v}' for k, v in p['vin_of_t'].items())} |"
               for n, p in good.items() if "vin_of_t" in p]
     lines += ["", "## Disabled supply current", "",
-              "EN = 0 V, VIN driven, out discharged, no load. Mean current at VIN over 25-30 us.", "",
+              "EN = 0 V, VIN driven, out discharged, no load. EN falls at 8 us; mean current at VIN over 190-200 us.", "",
               "| MOS | VIN (V) | 27 C (uA) | 125 C (uA) | 27 C halves (uA) | 125 C halves (uA) |",
               "|---|---:|---:|---:|---|---|"]
     for mos in ("tt", "ss", "ff"):
