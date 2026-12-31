@@ -65,9 +65,9 @@ using IHP SG13G2, not just this repo.
 
 ## Target specification (DRAFT — engineering to ratify, see issue #1)
 
-The proposed specification is [`spec/target-spec.md`](spec/target-spec.md), with
-reasoning in [DR-0001](spec/decision-records/DR-0001-output-voltage.md). The table
-below is the earlier draft, kept until that specification is ratified.
+See the [proposed specification](spec/target-spec.md) for each row's status and
+[DR-0001](spec/decision-records/DR-0001-output-voltage.md) for the reasoning.
+The table below is the earlier draft.
 
 | Parameter | Target | Stretch | Source |
 |---|---|---|---|

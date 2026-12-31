@@ -127,6 +127,19 @@ class TestOpenAndTemperature:
         over = result(run(card(model), {"n_gate": [4.0] * 3}, temp_c=other), "vgs")
         assert over.status == soa.FAIL and "stated at" in over.note
 
+    @pytest.mark.parametrize("model, polarity", [("sg13_hv_nmos", 1), ("sg13_hv_pmos", -1)])
+    @pytest.mark.parametrize("temp_c, at_limit_status", [
+        (-40.0, soa.OFF_TEMPERATURE), (27.0, soa.PASS), (125.0, soa.OFF_TEMPERATURE),
+    ])
+    def test_hv_gate_at_limit_and_at_high_supply(self, model, polarity, temp_c, at_limit_status):
+        at_limit = plant(model, "vgs", polarity * 3.3, temp_c=temp_c)
+        assert result(at_limit, "vgs").status == at_limit_status
+        assert at_limit.verdict == soa.INCOMPLETE
+
+        at_high_supply = plant(model, "vgs", polarity * 3.63, temp_c=temp_c)
+        assert result(at_high_supply, "vgs").status == soa.FAIL
+        assert at_high_supply.verdict == soa.FAIL
+
     def test_all_pass_is_the_only_ok(self):
         limits = {model: {check: test_bound(model, check)[1] for check in rows} for model, rows in TABLE.items()}
         assert run(card("cap_cmim"), limits=limits).ok

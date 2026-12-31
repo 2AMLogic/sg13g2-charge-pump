@@ -1,6 +1,7 @@
 # spec
 
-Ratified specification and decision records. Nothing is ratified until the status line of a file, or the mark on a row, says so.
+Target specification and decision records. Ratification takes effect when the
+pull request marking a file or row **RATIFIED** merges.
 
-- [`target-spec.md`](target-spec.md): target specification (`Status: proposed`; rows 1 and 8 marked ratified)
-- [`decision-records/`](decision-records/): one record per spec decision
+- [Target specification](target-spec.md) (`Status: proposed`, with only row 8 marked for ratification)
+- [Decision records](decision-records/)
