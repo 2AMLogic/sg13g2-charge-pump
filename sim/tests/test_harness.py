@@ -118,6 +118,33 @@ class Preflight(StubPdk):
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("MISSING", proc.stderr)
 
+    def test_only_run_builds_the_toolchain_summary(self):
+        self.add_osdi()
+        (self.root / ".fetched-version").write_text("0.2.0\n")
+        pins = toolchain.load_pins(SIM)
+        expected = toolchain.summary(
+            toolchain.check("0.2.0", "ngspice-46", "%d.%d.%d" % sys.version_info[:3], pins),
+            pins, allowed=True)
+        work = str(self.root / "work")
+        for command, target in (("run", "_simulate_and_record"), ("selftest", "run_grid")):
+            # Stop at the first step past the preflight; nothing is simulated.
+            with mock.patch.object(cli, "ngspice_version", return_value="ngspice-46"), \
+                    mock.patch.object(toolchain, "summary", wraps=toolchain.summary) as summary, \
+                    mock.patch.object(cli, target, side_effect=RuntimeError("past")) as past, \
+                    contextlib.redirect_stderr(io.StringIO()), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                argv = [command, str(SIM / "smoke"), "--corners", "tt,ss",
+                        "--workdir", work, "--allow-toolchain-drift"]
+                if command == "run":
+                    argv.append("--no-write")
+                with self.assertRaisesRegex(RuntimeError, "past"):
+                    cli.main(argv)
+            if command == "run":
+                summary.assert_called_once()
+                self.assertIn(expected, past.call_args.args)
+            else:
+                summary.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

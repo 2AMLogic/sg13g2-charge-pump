@@ -234,10 +234,10 @@ def _supersedes_ok(tb, supersedes: str) -> bool:
 
 def _toolchain_preflight(
     pdk, allow_drift: bool, warn_on_override: bool = False
-) -> "int | tuple[str, dict]":
+) -> "int | tuple[str, dict, list[toolchain_mod.Drift]]":
     """Shared pin preflight for ``run`` and ``selftest``.
 
-    Returns ``(ngspice_version, toolchain_summary)`` when simulation may
+    Returns ``(ngspice_version, pins, drifts)`` when simulation may
     proceed, else the exit code to return (diagnostic already printed).
     Malformed pins are never bypassable; drift is refused unless
     ``allow_drift``. Absent pin files keep the unpinned semantics.
@@ -273,7 +273,7 @@ def _toolchain_preflight(
               + "".join(f"  - {path}\n" for path in missing)
               + "Build them with sim/tools/build-osdi.sh", file=sys.stderr)
         return 1
-    return ngspice, toolchain_mod.summary(drifts, pins, allowed=allow_drift)
+    return ngspice, pins, drifts
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -294,7 +294,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     pre = _toolchain_preflight(pdk, args.allow_toolchain_drift)
     if isinstance(pre, int):
         return pre
-    ngspice, tc_summary = pre
+    ngspice, pins, drifts = pre
+    tc_summary = toolchain_mod.summary(drifts, pins, allowed=args.allow_toolchain_drift)
 
     # Whether a record's raw logs and decks are committed is read before any
     # workspace, bundle or simulator exists, like the pins above: a malformed
