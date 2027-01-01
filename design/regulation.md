@@ -196,6 +196,10 @@ explicitly turns off reference quiescent current. VOUT still holds 5.0063 V
 and the clock rail 2.2913 V in this window. Isolation, discharge and the
 complete disabled-state current study belong to #36.
 
+The figures on this page describe the circuit before #36 added
+[input isolation and output discharge](isolation.md). `regulated/doubler.spice`
+now includes it, so a rerun of the bench simulates the protected circuit.
+
 ## Reproduce
 
 From the repository root, point `SG13G2_PDK_PATH` at an IHP-Open-PDK v0.3.0

@@ -1,0 +1,70 @@
+* Input isolation and output discharge (issue #36). Card order: d g s b.
+* The clock rail and the control circuit stay on vin; only the pump switches
+* are fed through the isolator. Probes are 0 V sources. Resistors are ideal.
+
+* Series isolator. Body and source sit on the pump side, so its body diode
+* conducts vin -> vpump only and an off switch blocks vpump -> vin.
+Viso vin isod 0
+XMiso isod gi vpump vpump sg13_hv_pmos w=10u l=0.5u ng=1 m=1000
+Rgs vpump gi 500k
+Rgon gi gon_sense 220k
+Vgon gon_sense gon 0
+* On only while ENABLE is high AND vin is above the undervoltage threshold.
+* Put the UV-controlled devices next to the moving gates to reduce coupling
+* back into the external enable pin during shutdown.
+XNonEn gonx enable 0 0 sg13_hv_nmos w=20u l=0.6u
+XNonVin gon uvok gonx 0 sg13_hv_nmos w=20u l=0.6u
+
+* Undervoltage comparator: 0.45*vin against the trimmed reference, so the trip
+* is near 2.33 V and does not follow a MOS threshold. ENABLE gates its tail.
+* With the pair off, the output resistors hold uvok low (not OK).
+Rsense1 vin vsns 1.1meg
+Rsense2 vsns 0 0.9meg
+XUload um um vin vin sg13_hv_pmos w=8u l=1u
+XUmir uo um vin vin sg13_hv_pmos w=8u l=1u
+XUsense um vsns utail 0 sg13_hv_nmos w=20u l=1u
+XUref uo ref utail 0 sg13_hv_nmos w=20u l=1u
+Rutail utail ufoot 15k
+XUfoot ufoot enable 0 0 sg13_hv_nmos w=12u l=0.6u
+Ruo1 uo uvok 100k
+Ruo2 uvok 0 400k
+
+* Held rail. The PMOS source junction charges the hold capacitor from VIN
+* and blocks when VIN falls. A compensated divider gives both PMOS gates 80%
+* of the VIN-to-hold differential at DC and across fast supply edges.
+RholdVin vin goff 2.4meg
+RholdMid goff ghold 7.2meg
+RholdRail ghold vhold 2.4meg
+XCoffVin vin goff cap_cmim w=50u l=50u m=15
+XCoffMid goff ghold cap_cmim w=50u l=50u m=5
+XCoffRail ghold vhold cap_cmim w=50u l=50u m=15
+XDhold vhold ghold vin vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=20
+XChold vhold 0 cap_cmim w=50u l=50u m=100
+* A strong pull-up and a higher initial gate level let gi rise before the
+* isolator can pull vpump down through the conducting pump NMOS.
+XMoff gi goff vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=650
+
+* Output discharge. Its gate is held up from vhold unless ENABLE and vin are
+* both present. The divider keeps 6/7 of vhold, which can reach 3.5 V.
+Rdg vhold dg 1meg
+Rdg2 dg 0 6meg
+XNdisEn disx enable 0 0 sg13_hv_nmos w=10u l=0.6u
+XNdisVin dg uvok disx 0 sg13_hv_nmos w=10u l=0.6u
+* A slow sag never pulls vin far enough below vhold for XMoff, and Rgs alone
+* opens the isolator in microseconds. While ENABLE is high and vin is under the
+* threshold, XMoff2 lifts the isolator gate to the held rail.
+Ruvn vhold uvn 1meg
+Ruvn2 uvn 0 6meg
+XUinv uvn uvok 0 0 sg13_hv_nmos w=10u l=0.6u
+Rng vhold ng 6meg
+Rng2 ng ngx 1meg
+XNng ngx uvn ngy 0 sg13_hv_nmos w=10u l=0.6u
+XNngEn ngy enable 0 0 sg13_hv_nmos w=10u l=0.6u
+XMoff2 gi ng vhold vhold sg13_hv_pmos w=10u l=0.5u ng=1 m=2
+
+* The clock-rail follower gate (control.spice) is reset by logic on the clock
+* rail itself, which discharge drains. Hold it low from the held rail as well.
+XReset2 drive dg 0 0 sg13_hv_nmos w=8u l=0.6u
+
+Vdis out disd 0
+XMdis disd dg 0 0 sg13_hv_nmos w=10u l=0.6u ng=1 m=8

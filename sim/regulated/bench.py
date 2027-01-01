@@ -253,17 +253,22 @@ def screen(point, case):
         for name, load in point["loads"].items():
             if not 4.8 <= load["vout_mean_v"] <= 5.2:
                 issues.append(f"{name}: mean VOUT outside 4.80–5.20 V")
-        enabled = point["bias"]["enabled"]["branches"]
-        disabled = point["bias"]["disabled"]["branches"]
-        for name, off in disabled.items():
-            if name == "vinput":
-                continue  # Whole-block shutdown current belongs to the isolation study.
-            if off["peak_abs_a"] >= 1e-9:
-                issues.append(f"{name}: residual reached 1 nA")
-        dc_paths = ("vleft", "vright", "vtail", "vbleed", "vdiv", "vbias", "vgate", "vdrivebleed", "ref_iq")
-        for name in dc_paths:
-            if disabled[name]["peak_abs_a"] >= 0.01 * abs(enabled[name]["mean_a"]):
-                issues.append(f"{name}: residual reached 1% of active bias")
+        issues.extend(disabled_bias_screen(point))
+    return issues
+
+
+def disabled_bias_screen(point):
+    """Report disabled-branch screens and leave SOA verdicts to the scorer."""
+    issues = []
+    enabled = point["bias"]["enabled"]["branches"]
+    disabled = point["bias"]["disabled"]["branches"]
+    for name, off in disabled.items():
+        if name != "vinput" and off["peak_abs_a"] >= 1e-9:
+            issues.append(f"{name}: residual reached 1 nA")
+    dc_paths = ("vleft", "vright", "vtail", "vbleed", "vdiv", "vbias", "vgate", "vdrivebleed", "ref_iq")
+    for name in dc_paths:
+        if disabled[name]["peak_abs_a"] >= 0.01 * abs(enabled[name]["mean_a"]):
+            issues.append(f"{name}: residual reached 1% of active bias")
     return issues
 
 
