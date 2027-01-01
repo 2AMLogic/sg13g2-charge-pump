@@ -10,6 +10,23 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2027-01-01
+
+- **PR #47**: Remove unused exit-code override from MIM study command wrappers
+- **PR #48**: Reuse the verified waveform digest when recording KLT results
+- **Issue #39** (closed): Remove the unused local-only raw-evidence mode from the sim harness
+- **Issue #33** (closed): Remove the unused exit-code override from MIM study command wrappers
+- **Issue #46** (closed): Reuse the verified waveform digest when recording KLT results
+
+### 2026-12-31
+
+- **PR #45**: Set the area budget and stretch targets (DR-0003)
+- **PR #13**: spec: proposed target spec and first decision record (output voltage)
+- **PR #41**: Regulate the SG13G2 doubler with a VIN-powered clock rail
+- **Issue #12** (closed): Set the area budget and stretch targets of the target spec
+- **Issue #1** (closed): Take the draft target spec through EE and market review
+- **Issue #35** (closed): Close the regulation loop around the doubler with a VIN-powered limited clock rail and enable
+
 ### 2026-12-30
 
 - **PR #31**: Share batch unit hash checks across the clock and topology benches
