@@ -298,7 +298,7 @@ def score_point(wave, devices, nodes, corner):
 
 
 def verify_unit(unit, work, files, wave):
-    """Verify the deck and waveform, and read the PDK marker saved by that unit."""
+    """Verify the deck and waveform; return the unit's saved PDK marker and waveform digest."""
     expected_inputs = ((name, hashlib.sha256(text.encode()).hexdigest()) for name, text in files.items())
     done = topo.check_unit(unit, work, wave, expected_inputs)
     outputs = done["output_sha256"]
@@ -308,8 +308,8 @@ def verify_unit(unit, work, files, wave):
     if marker.is_file():
         data = marker.read_bytes()
         if hashlib.sha256(data).hexdigest() == outputs.get(marker.name):
-            return data.decode(errors="replace").strip()
-    return None
+            return data.decode(errors="replace").strip(), outputs["wave.dat"]
+    return None, outputs["wave.dat"]
 
 
 def by_id(rows):
@@ -354,10 +354,10 @@ def collect_points(work, request, report):
             try:
                 if len(waves) != 1:
                     raise waveform.WaveformError(f"{len(waves)} waveform files")
-                marker = verify_unit(unit, work, files, waves[0])
+                marker, wave_sha256 = verify_unit(unit, work, files, waves[0])
                 point["pdk_version"] = marker if capture_pdk else None
                 point.update(score_point(waves[0], devices, nodes, corner))
-                point["wave_sha256"] = topo.sha(waves[0])
+                point["wave_sha256"] = wave_sha256
             except (soa.SoaError, waveform.WaveformError) as exc:
                 point["unscored"] = str(exc).replace(str(work), "<workdir>")
             print(name, point.get("unscored") or f"{point['vout_10mA']:.3f}", flush=True)

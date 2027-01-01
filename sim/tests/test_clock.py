@@ -136,6 +136,8 @@ def test_record_scores_the_wired_control_and_keeps_stalled_clocks(local_run):
     assert design["non_overlap"]["min_gap_s"] is control["frequency_hz"] is None
     for p, expected in ((design, [2.5, 2.7]), (control, [0, 0])):
         assert p["pdk_version"] == "0.3.0"
+        done = json.loads((local_run / "out" / p["id"] / "unit.json").read_text())
+        assert p["wave_sha256"] == done["output_sha256"]["wave.dat"]
         for window in p["windows"].values():
             peaks = {r["device"]: r["peak_v"] for r in window["results"] if r["check"] == "vgs"}
             assert [peaks["xnora.xn2"], peaks["xnorb.xn2"]] == expected

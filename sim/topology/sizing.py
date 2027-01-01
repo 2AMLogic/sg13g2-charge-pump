@@ -242,9 +242,9 @@ def collect(work, pdk, points):
             if p.name not in units or len(waves) != 1:
                 raise ValueError(f"expected one batch unit and one waveform (found {len(waves)} waveforms)")
             wave = waves[0]
-            topology.verify_unit(units[p.name], work, "doubler", wave, sources=p.inputs)
+            done = topology.verify_unit(units[p.name], work, "doubler", wave, sources=p.inputs)
             row.update(baseline_metrics(wave, p, reference) if p.control else score(wave, p))
-            row["wave_sha256"] = topology.sha(wave)
+            row["wave_sha256"] = done["output_sha256"]["wave.dat"]
         except (ValueError, OSError) as exc:
             row["unscored"] = str(exc).replace(str(work), "<workdir>")
         rows.append(row)

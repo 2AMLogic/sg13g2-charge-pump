@@ -208,6 +208,9 @@ def test_build_shortlist_and_append_record_on_verified_synthetic_units(small_stu
     assert record["proposed"]["size"] == vars(size)
     assert record["proposed"]["fine_minus_nominal"] == dict(efficiency=0, ripple_vpp=0, peak_abs_vgs_v=0)
     assert record["sweep"]["points"][0]["baseline_ok"]
+    for row in record["sweep"]["points"]:
+        done = json.loads((work / "sweep/out" / row["id"] / "unit.json").read_text())
+        assert row["wave_sha256"] == done["output_sha256"]["wave.dat"]
     summary = path.with_name("summary.md").read_text()
     assert "Driver load for issue #6" in summary
     assert "re-rendered" not in summary
