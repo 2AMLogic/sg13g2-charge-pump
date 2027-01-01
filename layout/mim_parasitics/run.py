@@ -50,8 +50,8 @@ def run_status(cmd, cwd=None, ok=(0,)):
     return proc.returncode, proc.stdout + proc.stderr
 
 
-def run(cmd, cwd=None, ok=(0,)):
-    return run_status(cmd, cwd, ok)[1]
+def run(cmd, cwd=None):
+    return run_status(cmd, cwd)[1]
 
 
 def parse_netlist(text: str) -> dict:
@@ -183,9 +183,9 @@ def main() -> int:
             "ngspice": run(["ngspice", "--version"]).split("\n")[1].strip("* "),
             "native_drc_klayout_python": KLAYOUT_PY, "commands": [], "cases": {}}
 
-    def call(*a, ok=(0,)):
+    def call(*a):
         data["commands"].append("klt " + shlex.join(a))
-        return run([*klt, *a], cwd=rec, ok=ok)
+        return run([*klt, *a], cwd=rec)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
