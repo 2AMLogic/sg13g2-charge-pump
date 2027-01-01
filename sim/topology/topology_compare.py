@@ -203,11 +203,10 @@ def check_unit(unit, work, wave, expected_inputs):
 
 
 def verify_unit(unit, work, candidate, wave, *, sources=None):
-    """Verify the worker's inputs and outputs and return its simulator version."""
+    """Verify the worker's inputs and outputs and return its completion record."""
     if sources is None:
         sources = (PARASITICS, FRAGMENTS / f"{candidate}.spice")
-    done = check_unit(unit, work, wave, ((p.name, sha(p)) for p in sources))
-    return done["key"].get("engine_version")
+    return check_unit(unit, work, wave, ((p.name, sha(p)) for p in sources))
 
 
 def pdk_problem(environment):
@@ -246,9 +245,9 @@ def record(work, note=None):
                 try:
                     if len(waves) != 1:
                         raise waveform.WaveformError(f"{len(waves)} waveform files")
-                    verify_unit(unit, work, candidate, waves[0])
+                    done = verify_unit(unit, work, candidate, waves[0])
                     point.update(score_point(waves[0], *plans[candidate], corner))
-                    point["wave_sha256"] = sha(waves[0])
+                    point["wave_sha256"] = done["output_sha256"]["wave.dat"]
                 except (soa.SoaError, waveform.WaveformError) as exc:
                     point["unscored"] = str(exc).replace(str(work), "<workdir>")
                 points.append(point)

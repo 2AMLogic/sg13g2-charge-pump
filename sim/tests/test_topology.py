@@ -77,11 +77,12 @@ def fake_unit(tmp_path):
 
 def verify(tmp_path, wave, unit, done):
     (tmp_path / "unit.json").write_text(json.dumps(done))
-    run.verify_unit(unit, tmp_path, "doubler", wave)
+    return run.verify_unit(unit, tmp_path, "doubler", wave)
 
 
 def test_verify_unit_accepts_the_bytes_the_worker_ran_and_wrote(tmp_path):
-    verify(tmp_path, *fake_unit(tmp_path))
+    wave, unit, done = fake_unit(tmp_path)
+    assert verify(tmp_path, wave, unit, done) == done
 
 
 @pytest.mark.parametrize("path", [("key", "inputs", "doubler.spice"),

@@ -293,9 +293,9 @@ def collect(work):
             if len(waves) != 1:
                 raise waveform.WaveformError(f"expected one waveform, found {len(waves)}")
             wave = waves[0]
-            completed_version = base.verify_unit(unit, work, CANDIDATE, wave)
+            done = base.verify_unit(unit, work, CANDIDATE, wave)
             point["engine_version"] = verify_ngspice_version(
-                unit.get("engine_version"), completed_version, min_ngspice
+                unit.get("engine_version"), done["key"].get("engine_version"), min_ngspice
             )
             trace = score_trace(wave, devices, nodes, case, corner, fine)
             if case == "control":
@@ -303,7 +303,7 @@ def collect(work):
                 if unit["deck_sha256"] != reference["deck_sha256"]:
                     raise waveform.WaveformError("control deck differs from baseline")
                 trace["control_comparison"] = compare_control(base.score_point(wave, devices, nodes, corner), reference)
-            point.update(trace, deck_sha256=unit["deck_sha256"], wave_sha256=base.sha(wave))
+            point.update(trace, deck_sha256=unit["deck_sha256"], wave_sha256=done["output_sha256"]["wave.dat"])
         except (waveform.WaveformError, soa.SoaError, OSError) as exc:
             point["unscored"] = str(exc).replace(str(work), "<workdir>")
     inputs = (Path(__file__).resolve(), Path(base.__file__), Path(soa.__file__), soa.LIMITS_PATH,

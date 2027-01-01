@@ -178,6 +178,8 @@ def test_partial_batch_report_scores_verified_wave_and_lists_every_missing_unit(
     p = next(p for p in points if p["id"] == name)
     assert p["whole"]["verdict"] == p["event"]["verdict"] == soa.FAIL
     assert p["vout_at_event"] == 5
+    done = json.loads((built / "out" / name / "unit.json").read_text())
+    assert p["wave_sha256"] == done["output_sha256"]["wave.dat"]
     assert len(p["whole"]["results"]) == 38
     text = seq.render({**result, "record_id": "synthetic"})
     assert "≥" in text and "UNSCORED" in text and "xmp1 / bd_forward" in text
